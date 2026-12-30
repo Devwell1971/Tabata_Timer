@@ -19,6 +19,7 @@ export function normalizeWorkout(x={}){
     category:typeof x.category==="string"&&x.category.length<32?x.category:"Custom",
     work,rest,rounds:n(x.rounds,1,99,8),sets:n(x.sets,1,20,1),
     setRest:n(x.setRest,0,3600,0),warmup:n(x.warmup,0,3600,0),
+    finalRest:x.finalRest===undefined?x.type==="tabata":x.finalRest===true||x.finalRest==="on",
     cooldown:n(x.cooldown,0,3600,0),
     exercises:Array.isArray(x.exercises)?x.exercises.slice(0,50).filter(v=>typeof v==="string").map(v=>v.trim().slice(0,45)).filter(Boolean):[],
     favorite:!!x.favorite
@@ -37,7 +38,7 @@ export function compileWorkout(raw){
       const idx=((set-1)*w.rounds+round-1)%Math.max(w.exercises.length,1);
       const label=w.exercises[idx]|| (w.type==="runwalk"?"Run":"Work");
       add("work",w.work,label,set,round);
-      if(round<w.rounds)add("rest",w.rest,w.type==="runwalk"?"Walk":"Rest",set,round);
+      if(round<w.rounds||w.finalRest)add("rest",w.rest,w.type==="runwalk"?"Walk":"Rest",set,round);
     }
     if(set<w.sets)add("setrest",w.setRest,"Set break",set,w.rounds);
   }
@@ -95,7 +96,7 @@ export function computeStats(logs,now=new Date()){
   return {sessions:sessions.length,totalSec,streak,last7};
 }
 export function encodeWorkout(w){
-  const v=normalizeWorkout(w), payload={v:1,w:{name:v.name,type:v.type,category:v.category,work:v.work,rest:v.rest,rounds:v.rounds,sets:v.sets,setRest:v.setRest,warmup:v.warmup,cooldown:v.cooldown,exercises:v.exercises}};
+  const v=normalizeWorkout(w), payload={v:1,w:{name:v.name,type:v.type,category:v.category,work:v.work,rest:v.rest,rounds:v.rounds,sets:v.sets,setRest:v.setRest,warmup:v.warmup,cooldown:v.cooldown,finalRest:v.finalRest,exercises:v.exercises}};
   const bytes=new TextEncoder().encode(JSON.stringify(payload));let binary="";
   bytes.forEach(b=>{binary+=String.fromCharCode(b)});
   return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
