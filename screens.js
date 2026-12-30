@@ -223,6 +223,7 @@ function render(){
  applyTheme();navActive();
  const screen={home:renderHome,timers:renderTimers,workouts:renderWorkouts,builder:renderBuilder,stats:renderStats,coach:renderCoach,settings:renderSettings}[state.view];
  $("#view").innerHTML=screen?screen():"";
+ if(session){$("[id^='cfg-'],#basic-min,#basic-sec,[data-action='basic-direction']").forEach(e=>e.disabled=true)}
  renderMini();
  if(state.focus)renderFocus();
  if(session)updateTimerElements();
@@ -531,7 +532,7 @@ function action(name,id){
  if(name==="share-workout"){shareWorkout(id);return}
  if(name==="delete-workout"){confirmAction("Delete this workout?","The saved workout will be removed. Previous workout history remains intact.","Delete workout","confirm-delete",id);return}
  if(name==="confirm-delete"){data.custom=data.custom.filter(x=>x.id!==id);data.favorites=data.favorites.filter(x=>x!==id);persist();closeDialog();render();toast("Workout deleted.");return}
- if(name==="basic-direction"){state.basicDirection=id;render();return}
+ if(name==="basic-direction"){if(session){toast("Reset the timer before changing direction.");return}state.basicDirection=id;render();return}
  if(name==="start"){if(state.tab==="basic")begin();else begin(state.selected);return}
  if(name==="pause"){pause();return}
  if(name==="resume"){resume();return}
@@ -574,6 +575,7 @@ document.addEventListener("change",event=>{
   return;
  }
  if(["basic-min","basic-sec"].includes(target.id)){
+  if(session)return;
   const m=n($("#basic-min")?.value,0,600,5),s=n($("#basic-sec")?.value,0,59,0);
   state.basicDuration=Math.max(1,m*60+s);render();return;
  }
