@@ -1,8 +1,11 @@
 import {test,expect} from "@playwright/test";
+const runtimeErrors=new WeakMap();
 test.beforeEach(async({page})=>{
+ const errors=[];page.on("pageerror",e=>errors.push(e.message));runtimeErrors.set(page,errors);
  await page.goto("/");
  await expect(page.locator(".hero h2")).toBeVisible();
 });
+test.afterEach(async({page})=>{expect(runtimeErrors.get(page)||[]).toEqual([])});
 test("home, tabs and coach display render without browser errors",async({page})=>{
  const errors=[];page.on("pageerror",e=>errors.push(e.message));
  await page.locator("[data-nav='timers']:visible").first().click();
@@ -82,6 +85,12 @@ test("mobile and desktop layouts avoid horizontal scrolling",async({page})=>{
   await page.locator("[data-nav='"+view+"']:visible").first().click();
   const x=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
   expect(x,view+" overflow").toBeLessThanOrEqual(1);
+ }
+ await page.setViewportSize({width:320,height:780});
+ for(const view of ["home","timers","workouts","stats","settings"]){
+  await page.locator("[data-nav='"+view+"']:visible").first().click();
+  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+  expect(overflow,view+" 320px overflow").toBeLessThanOrEqual(1);
  }
 });
 test("focus lock can be deliberately unlocked",async({page})=>{
