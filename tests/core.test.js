@@ -2,15 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {normalizeWorkout,compileWorkout,segmentAt,formatClock,formatTime,computeStats} from "../core.js";
 
-test("classic Tabata is exactly 230 seconds with no trailing rest",()=>{
- const p=compileWorkout({work:20,rest:10,rounds:8});
- assert.equal(p.total,230);
- assert.equal(p.segments.length,15);
+test("classic Tabata is exactly four minutes, including final rest",()=>{
+ const p=compileWorkout({type:"tabata",work:20,rest:10,rounds:8});
+ assert.equal(p.total,240);
+ assert.equal(p.segments.length,16);
  assert.equal(segmentAt(p.segments,0),0);
  assert.equal(segmentAt(p.segments,19.99),0);
  assert.equal(segmentAt(p.segments,20),1);
  assert.equal(segmentAt(p.segments,30),2);
  assert.equal(segmentAt(p.segments,230),15);
+ assert.equal(segmentAt(p.segments,240),16);
 });
 test("set breaks are inserted only between sets",()=>{
  const p=compileWorkout({work:40,rest:20,rounds:2,sets:2,setRest:45,warmup:120,cooldown:60});
@@ -39,4 +40,10 @@ test("formatting and statistics",()=>{
  const logs=[{duration:120,endedAt:new Date(2026,11,30).toISOString(),completed:true}];
  const s=computeStats(logs,now);
  assert.equal(s.sessions,1);assert.equal(s.streak,1);assert.equal(s.totalSec,120);
+});
+
+test("ordinary HIIT skips final rest; Tabata can opt out",()=>{
+ const hiit=compileWorkout({type:"hiit",work:20,rest:10,rounds:8});
+ const short=compileWorkout({type:"tabata",work:20,rest:10,rounds:8,finalRest:false});
+ assert.equal(hiit.total,230);assert.equal(short.total,230);
 });
