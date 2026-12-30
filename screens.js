@@ -94,7 +94,7 @@ function timerUI(){
  const offset=(659.73*(1-progress)).toFixed(2);
  const sub=mode==="basic"?"Flexible countdown or stopwatch":shortWork(w);
  const pauseIcon= session&&session.running?"pause":"play";
- const doPrimary=session?(session.running?"pause":"resume"):"start";
+ const doPrimary=session?(snap?.done?"restart":session.running?"pause":"resume"):"start";
  let dots="";
  if(mode!=="basic"){const total=w.rounds;for(let i=0;i<Math.min(total,20);i++){const current=snap&&session?.mode==="workout"?session.plan.segments[Math.min(snap.index,session.plan.segments.length-1)]?.round||0:0;dots+="<span class='"+(current>i?"filled":"")+"'></span>"}}
  return "<div class='timer-surface card "+esc(phase)+"' id='timer-surface'>"+
@@ -102,7 +102,7 @@ function timerUI(){
  "<div class='timer-title' id='timer-title'>"+esc(label)+"</div><div class='timer-subtitle' id='timer-round'>"+esc(round)+"</div>"+
  "<div class='timer-ring'>"+svgRing()+"<div class='timer-ring-content'><div class='timer-count' id='timer-digits'>"+(mode==="basic"&&session?.direction==="up"?formatClock(snap.elapsed):formatClock(remain))+"</div><div class='phase-label' id='timer-phase'>"+(phase==="ready"?"READY":phase==="done"?"COMPLETE":phase==="setrest"?"SET BREAK":phase.toUpperCase())+"</div></div></div>"+
  "<div class='timer-controls'><button class='round-control' data-action='reset-timer' aria-label='Reset timer' title='Reset'>"+icon("reset")+"</button>"+
- "<button class='round-control primary' id='timer-primary' data-action='"+doPrimary+"' aria-label='"+(doPrimary==="start"?"Start":doPrimary==="pause"?"Pause":"Resume")+"'>"+icon(pauseIcon)+"</button>"+
+ "<button class='round-control primary' id='timer-primary' data-action='"+doPrimary+"' aria-label='"+(doPrimary==="start"?"Start":doPrimary==="restart"?"Start again":doPrimary==="pause"?"Pause":"Resume")+"'>"+icon(pauseIcon)+"</button>"+
  "<button class='round-control' data-action='"+(session?.mode==="basic"?"lap":"skip")+"' "+(!session?"disabled":"")+" aria-label='"+(session?.mode==="basic"?"Record lap":"Skip interval")+"' title='"+(session?.mode==="basic"?"Lap":"Skip")+"' >"+icon(session?.mode==="basic"?"flag":"skip")+"</button>"+
  "<button class='round-control' data-action='focus-lock' "+(!session?"disabled":"")+" title='Focus lock' aria-label='Lock controls'>"+icon("lock")+"</button></div>"+
  "<div class='timer-next'><span><span class='dot'></span><b>"+(mode==="basic"?"Elapsed time":"Up next")+"</b></span><span id='timer-next'>"+(mode==="basic"?formatClock(snap?snap.elapsed:0):esc(next||"Rest · "+formatClock(w.rest)))+"</span></div>"+
@@ -115,19 +115,20 @@ function renderTimers(){
  const workout=state.selected;
  const stats=compileWorkout(workout);
  const locked=!!session;
+ const status=locked?(viewSnapshot()?.done?"Completed":session.running?"Running":"Paused"):"";
  const right=basic?[
  "<div class='card config-card'><h3>Basic timer</h3><div class='field'><span class='field-label'>Timer direction</span><div class='pilltabs'><button data-action='basic-direction' data-id='down' class='"+(state.basicDirection==="down"?"active":"")+"'>Count down</button><button data-action='basic-direction' data-id='up' class='"+(state.basicDirection==="up"?"active":"")+"'>Count up</button></div></div>",
  "<div class='form-grid' style='margin-top:18px'>"+numberField("Minutes","basic-min",Math.floor(state.basicDuration/60),0,600,"minutes")+numberField("Seconds","basic-sec",state.basicDuration%60,0,59,"seconds")+"</div>",
  "<p class='muted-note'>Your timer works without needing a workout preset.</p></div>"
  ].join(""):[
- "<div class='card config-card'><div class='section-title'><h3>Workout setup</h3>"+(locked?"<span class='muted-note'>Running</span>":"<button class='link' data-action='builder-from-selected'>Advanced →</button>")+"</div>",
+ "<div class='card config-card'><div class='section-title'><h3>Workout setup</h3>"+(locked?"<span class='muted-note'>"+status+"</span>":"<button class='link' data-action='builder-from-selected'>Advanced →</button>")+"</div>",
  "<div class='field'><label for='chosen-workout'>Preset</label><select class='select' id='chosen-workout' "+(locked?"disabled":"")+">"+allWorkouts().map(x=>choice(x.id,x.name,x.id===workout.id)).join("")+"</select></div>",
  "<div class='form-grid' style='margin-top:17px'>",
  numberField("Work","cfg-work",workout.work,1,3600,"seconds"),
  numberField("Rest","cfg-rest",workout.rest,0,3600,"seconds"),
  numberField("Rounds","cfg-rounds",workout.rounds,1,99,"per set"),
  numberField("Sets","cfg-sets",workout.sets,1,20,"total"),
- "</div><label class='switch-row'><span><strong>Rest after final round</strong><p>Classic Tabata lasts four minutes.</p></span><span class='switch'><input id='cfg-finalrest' type='checkbox' "+(workout.finalRest?"checked":"")+" "+(locked?"disabled":"")+"><span></span></span></label><div class='label-divider'></div><div class='switch-row'><strong>Total duration</strong><strong>"+formatTime(stats.total)+"</strong></div><p class='muted-note'>Optional warm-up, cooldown, set breaks and exercise labels are available in the workout builder.</p></div>"
+ "</div><label class='switch-row'><span><strong>Rest after final round</strong><p>"+(workout.type==="tabata"&&workout.work===20&&workout.rest===10&&workout.rounds===8&&workout.sets===1?"Classic Tabata takes four minutes.":"Include a rest after the last work interval.")+"</p></span><span class='switch'><input id='cfg-finalrest' type='checkbox' "+(workout.finalRest?"checked":"")+" "+(locked?"disabled":"")+"><span></span></span></label><div class='label-divider'></div><div class='switch-row'><strong>Total duration</strong><strong>"+formatTime(stats.total)+"</strong></div><p class='muted-note'>Optional warm-up, cooldown, set breaks and exercise labels are available in the workout builder.</p></div>"
  ].join("");
  const right2="<div class='card config-card'><h3>Audio & focus</h3>"+
  toggle("sound","Interval sounds","Long camp horn, chimes or beeps",data.settings.sound)+
@@ -536,6 +537,7 @@ function action(name,id){
  if(name==="start"){if(state.tab==="basic")begin();else begin(state.selected);return}
  if(name==="pause"){pause();return}
  if(name==="resume"){resume();return}
+ if(name==="restart"){const copy=session?.mode==="workout"?session.plan.workout:null;resetImmediate();begin(copy);return}
  if(name==="reset-timer"){resetAsked();return}
  if(name==="confirm-reset"){closeDialog();resetImmediate();return}
  if(name==="finish-reset"){closeDialog();resetImmediate();return}
