@@ -224,7 +224,7 @@ function render(){
  applyTheme();navActive();
  const screen={home:renderHome,timers:renderTimers,workouts:renderWorkouts,builder:renderBuilder,stats:renderStats,coach:renderCoach,settings:renderSettings}[state.view];
  $("#view").innerHTML=screen?screen():"";
- if(session){$("[id^='cfg-'],#basic-min,#basic-sec,[data-action='basic-direction']").forEach(e=>e.disabled=true)}
+ if(session){$$("[id^='cfg-'],#basic-min,#basic-sec,[data-action='basic-direction']").forEach(e=>e.disabled=true)}
  renderMini();
  if(state.focus)renderFocus();
  if(session)updateTimerElements();
