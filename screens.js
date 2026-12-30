@@ -111,7 +111,7 @@ function timerUI(){
 }
 function renderTimers(){
  if(!state.tab)state.tab="tabata";
- const basic=state.tab==="basic"&&!session;
+ const basic=state.tab==="basic";
  const workout=state.selected;
  const stats=compileWorkout(workout);
  const locked=!!session;
