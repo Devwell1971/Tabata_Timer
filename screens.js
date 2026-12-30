@@ -106,7 +106,7 @@ function timerUI(){
  "<button class='round-control' data-action='"+(session?.mode==="basic"?"lap":"skip")+"' "+(!session?"disabled":"")+" aria-label='"+(session?.mode==="basic"?"Record lap":"Skip interval")+"' title='"+(session?.mode==="basic"?"Lap":"Skip")+"' >"+icon(session?.mode==="basic"?"flag":"skip")+"</button>"+
  "<button class='round-control' data-action='focus-lock' "+(!session?"disabled":"")+" title='Focus lock' aria-label='Lock controls'>"+icon("lock")+"</button></div>"+
  "<div class='timer-next'><span><span class='dot'></span><b>"+(mode==="basic"?"Elapsed time":"Up next")+"</b></span><span id='timer-next'>"+(mode==="basic"?formatClock(snap?snap.elapsed:0):esc(next||"Rest · "+formatClock(w.rest)))+"</span></div>"+
- (mode==="basic"?"<p class='muted-note' id='lap-text'>"+(session?.laps?.length?session.laps.length+" laps recorded":"Tap the flag to record a lap.")+"</p>":"<div class='round-dots' id='progress-dots' aria-hidden='true'>"+dots+"</div>")+
+ (mode==="basic"?"<p class='muted-note' id='lap-text'>"+(session?.laps?.length?session.laps.length+" laps recorded":"Tap the flag to record a lap.")+(session?.mode==="basic"&&session.direction==="up"?" <button class=\'link-btn\' data-action=\'finish-basic\'>Finish &amp; save</button>":"")+"</p>":"<div class='round-dots' id='progress-dots' aria-hidden='true'>"+dots+"</div>")+
  "</div>";
 }
 function renderTimers(){
@@ -236,3 +236,385 @@ function closeDialog(){const root=$("#dialog-root");if(root)root.innerHTML=""}
 function confirmAction(title,text,confirm,action,id=""){
  dialog(title,"<p class='muted-note'>"+esc(text)+"</p>","<button class='btn btn-secondary' data-action='close-dialog'>Cancel</button><button class='btn btn-primary' data-action='"+action+"' "+(id?attrs("id",id):"")+">"+esc(confirm)+"</button>");
 }
+
+
+// Audio cues are synthesised locally and require an explicit user interaction in browsers.
+function audio(){
+ try{
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)return null;
+  if(!audioCtx)audioCtx=new AC();
+  if(audioCtx.state==="suspended")audioCtx.resume().catch(()=>{});
+  return audioCtx;
+ }catch{return null}
+}
+function note(ctx,frequency,start,duration,volume,style="camp"){
+ try{
+  const g=ctx.createGain(),osc=ctx.createOscillator(),osc2=ctx.createOscillator();
+  const filter=ctx.createBiquadFilter();
+  filter.type="lowpass";filter.frequency.value=style==="camp"?1450:2500;
+  osc.type=style==="camp"?"sawtooth":style==="beep"?"sine":"triangle";
+  osc2.type=style==="camp"?"triangle":"sine";
+  osc.frequency.setValueAtTime(frequency,start);
+  osc2.frequency.setValueAtTime(frequency*(style==="camp"?1.004:2),start);
+  g.gain.setValueAtTime(.0001,start);
+  g.gain.linearRampToValueAtTime(volume,start+.04);
+  g.gain.setValueAtTime(volume*.72,start+Math.max(.05,duration-.18));
+  g.gain.exponentialRampToValueAtTime(.0001,start+duration);
+  osc.connect(filter);osc2.connect(filter);filter.connect(g);g.connect(ctx.destination);
+  osc.start(start);osc2.start(start);
+  osc.stop(start+duration+.03);osc2.stop(start+duration+.03);
+ }catch{}
+}
+function playSound(kind="work",force=false){
+ if(!force&&!data.settings.sound)return;
+ const ctx=audio();if(!ctx)return;
+ const t=ctx.currentTime+.04,style=data.settings.soundTheme,vol=data.settings.volume/100;
+ if(vol<=0)return;
+ if(kind==="tick"){note(ctx,770,t,.10,.13*vol,"beep");return}
+ if(kind==="finish"){
+  note(ctx,392,t,.72,.17*vol,style);
+  note(ctx,493.88,t+.30,.80,.17*vol,style);
+  note(ctx,587.33,t+.65,1.35,.20*vol,style);
+  note(ctx,784,t+.65,1.35,.09*vol,style);
+ }else if(style==="camp"){
+  const base=kind==="rest"||kind==="setrest"?349.23:392;
+  note(ctx,base,t,1.4,.19*vol,"camp");
+  note(ctx,base*1.25,t+.11,1.29,.12*vol,"camp");
+  note(ctx,base*1.5,t+.26,1.14,.075*vol,"camp");
+ }else if(style==="chime"){
+  note(ctx,kind==="rest"?523.25:783.99,t,.85,.15*vol,"chime");
+  note(ctx,kind==="rest"?659.26:987.77,t+.13,.7,.12*vol,"chime");
+ }else{
+  note(ctx,kind==="rest"?480:700,t,.27,.20*vol,"beep");
+  note(ctx,kind==="rest"?480:700,t+.33,.27,.20*vol,"beep");
+ }
+}
+function announce(kind){
+ if(!data.settings.voice||!("speechSynthesis" in window))return;
+ try{
+  window.speechSynthesis.cancel();
+  const spoken=kind==="finish"?"Workout complete. Great job!":kind==="rest"?"Rest":kind==="setrest"?"Set break":kind==="warmup"?"Warm up":kind==="cooldown"?"Cool down":"Work";
+  const utter=new SpeechSynthesisUtterance(spoken);utter.rate=1.08;utter.pitch=1.05;utter.volume=data.settings.volume/100;
+  window.speechSynthesis.speak(utter);
+ }catch{}
+}
+function haptic(){if(data.settings.haptics&&navigator.vibrate)try{navigator.vibrate([90,45,90])}catch{}}
+function cue(kind,force=false){
+ playSound(kind,force);
+ if(!force){haptic();announce(kind)}
+}
+async function awake(){
+ if(!data.settings.keepAwake||!navigator.wakeLock||!session?.running||document.hidden)return;
+ try{wakeLock=await navigator.wakeLock.request("screen")}catch{}
+}
+function releaseWake(){if(wakeLock){try{wakeLock.release()}catch{}wakeLock=null}}
+function closeClock(){if(clockInterval){clearInterval(clockInterval);clockInterval=null}releaseWake()}
+function getElapsed(){return session?(session.running?(performance.now()-session.origin)/1000:session.elapsed):0}
+function begin(workout=null){
+ if(session){toast("Finish or reset the running timer first.");return}
+ if(workout){
+  const plan=compileWorkout(workout);
+  session={mode:"workout",plan,running:true,origin:performance.now(),elapsed:0,lastIndex:0,lastSecond:Infinity,laps:[],recorded:false};
+  state.tab=workout.type==="tabata"?"tabata":workout.type==="hiit"?"hiit":workout.type==="emom"?"emom":"custom";
+  state.selected=normalizeWorkout(workout);
+  cue(plan.segments[0]?.kind||"work");
+ }else{
+  session={mode:"basic",duration:state.basicDuration,direction:state.basicDirection,running:true,origin:performance.now(),elapsed:0,lastIndex:0,lastSecond:Infinity,laps:[],recorded:false};
+  state.tab="basic";
+  cue("work");
+ }
+ if(!clockInterval)clockInterval=setInterval(tick,100);
+ awake();state.view="timers";render();
+}
+function recordCompleted(){
+ if(!session||session.recorded)return;
+ session.recorded=true;
+ const duration=session.mode==="basic"?Math.round(getElapsed()):Math.round(session.plan.total);
+ const name=session.mode==="basic"?"Basic Timer":session.plan.workout.name;
+ const type=session.mode==="basic"?"basic":session.plan.workout.type;
+ data.history.unshift({id:String(Date.now())+"-"+Math.random().toString(36).slice(2,6),name,type,duration,endedAt:new Date().toISOString(),completed:true});
+ data.history=data.history.slice(0,500);persist();
+}
+function finish(){
+ if(!session)return;
+ const old=session;
+ session.elapsed=session.mode==="basic"?Math.max(0,session.duration):session.plan.total;
+ session.running=false;closeClock();recordCompleted();cue("finish");
+ render();
+ dialog("Workout complete!","<div style='text-align:center;padding:12px 0'><div style='font-size:52px;margin-bottom:12px'>🏆</div><h3 style='font-size:24px;margin:0'>Great work!</h3><p class='muted-note'>"+esc(old.mode==="basic"?"Basic Timer":old.plan.workout.name)+" · "+formatTime(old.mode==="basic"?old.duration:old.plan.total)+"</p><p class='muted-note'>This session has been added to your workout history.</p></div>","<button class='btn btn-secondary' data-action='close-dialog'>Close</button><button class='btn btn-primary' data-action='finish-reset'>Back to timers</button>");
+}
+function tick(){
+ if(!session||!session.running)return;
+ const elapsed=getElapsed();
+ if(session.mode==="basic"){
+  if(session.direction==="down"&&elapsed>=session.duration){finish();return}
+  if(session.direction==="down")maybeCountdown(session.duration-elapsed);
+ }else{
+  if(elapsed>=session.plan.total){finish();return}
+  const idx=segmentAt(session.plan.segments,elapsed);
+  if(idx!==session.lastIndex){
+   session.lastIndex=idx;session.lastSecond=Infinity;
+   cue(session.plan.segments[idx].kind);
+   render();return;
+  }
+  const seg=session.plan.segments[idx];
+  maybeCountdown(seg.end-elapsed);
+ }
+ updateTimerElements();
+}
+function maybeCountdown(remaining){
+ const curr=Math.ceil(remaining);
+ if(curr!==session.lastSecond){
+  session.lastSecond=curr;
+  if(data.settings.countdown&&curr<=3&&curr>=1)playSound("tick");
+ }
+}
+function pause(){
+ if(!session||!session.running)return;
+ session.elapsed=getElapsed();session.running=false;closeClock();render()
+}
+function resume(){
+ if(!session||session.running)return;
+ if(session.mode==="workout"&&session.elapsed>=session.plan.total){resetImmediate();return}
+ if(session.mode==="basic"&&session.direction==="down"&&session.elapsed>=session.duration){resetImmediate();return}
+ session.origin=performance.now()-session.elapsed*1000;session.running=true;
+ if(!clockInterval)clockInterval=setInterval(tick,100);awake();render()
+}
+function resetImmediate(){closeClock();session=null;state.focus=false;removeFocus();render()}
+function resetAsked(){if(!session){render();return}confirmAction("Reset timer?","The current timer will be cleared. This unfinished session will not be recorded.","Reset timer","confirm-reset")}
+function skip(){
+ if(!session||session.mode!=="workout")return;
+ const s=viewSnapshot(),seg=session.plan.segments[s.index];
+ if(!seg)return;
+ const nextElapsed=Math.max(getElapsed(),seg.end+.001);
+ if(nextElapsed>=session.plan.total){finish();return}
+ session.origin=performance.now()-nextElapsed*1000;
+ if(!session.running)session.elapsed=nextElapsed;
+ session.lastIndex=segmentAt(session.plan.segments,nextElapsed);
+ session.lastSecond=Infinity;
+ cue(session.plan.segments[session.lastIndex].kind);
+ render()
+}
+function basicLap(){
+ if(!session||session.mode!=="basic")return;
+ const e=getElapsed();session.laps.push(e);
+ toast("Lap "+session.laps.length+" · "+formatClock(e));render()
+}
+function finishBasic(){
+ if(!session||session.mode!=="basic")return;
+ session.elapsed=getElapsed();session.running=false;closeClock();recordCompleted();cue("finish");
+ toast("Timer saved to your history.");resetImmediate()
+}
+function updateTimerElements(){
+ const s=viewSnapshot();if(!s)return;
+ const value=session?.mode==="basic"&&session.direction==="up"?formatClock(s.elapsed):formatClock(s.remaining);
+ const text=id=>$("#"+id);
+ const d=text("timer-digits");if(d)d.textContent=value;
+ const ph=text("timer-phase");if(ph)ph.textContent=s.kind==="setrest"?"SET BREAK":s.kind==="done"?"COMPLETE":s.kind.toUpperCase();
+ const badge=text("timer-badge");if(badge)badge.textContent=s.kind.toUpperCase();
+ const ti=text("timer-title");if(ti)ti.textContent=s.label;
+ const round=text("timer-round");if(round)round.textContent=s.round;
+ const next=text("timer-next");if(next)next.textContent=session?.mode==="basic"?formatClock(s.elapsed):(s.next?(s.next+" · "+formatClock(s.nextSeconds)):"Finished");
+ const ring=text("ring-fill");if(ring)ring.style.strokeDashoffset=(659.73*(1-s.progress)).toFixed(2);
+ const surface=text("timer-surface");if(surface)surface.className="timer-surface card "+s.kind;
+ const cd=text("coach-digits");if(cd)cd.textContent=value;
+ const cr=text("coach-round");if(cr)cr.textContent=s.round;
+ const cp=text("coach-phase");if(cp)cp.textContent=s.kind.toUpperCase();
+ const cn=text("coach-next");if(cn)cn.textContent=s.next?("Next · "+s.next+" · "+formatClock(s.nextSeconds)):"Finished";
+ const coach=text("coach-display");if(coach)coach.className="coach-page "+s.kind;
+ const ftime=text("focus-time");if(ftime)ftime.textContent=value;
+ const fphase=text("focus-phase");if(fphase)fphase.textContent=s.kind.toUpperCase();
+ const fround=text("focus-round");if(fround)fround.textContent=s.round;
+ const miniTime=text("mini-time");if(miniTime)miniTime.textContent=value;
+}
+function renderMini(){
+ const el=$("#mini-player");if(!el)return;
+ if(!session||state.view==="timers"||state.view==="coach"){el.hidden=true;return}
+ const s=viewSnapshot();
+ const time=session.mode==="basic"&&session.direction==="up"?formatClock(s.elapsed):formatClock(s.remaining);
+ el.hidden=false;el.innerHTML="<div><span>"+esc(session.mode==="basic"?"Basic timer":session.plan.workout.name)+"</span><strong id='mini-time'>"+time+"</strong></div><button class='btn btn-small' data-action='show-timer'>"+icon("clock")+" Open timer</button><button class='icon-btn' data-action='"+(session.running?"pause":"resume")+"' aria-label='"+(session.running?"Pause":"Resume")+"'>"+icon(session.running?"pause":"play")+"</button>";
+}
+function removeFocus(){const f=$("#focus-layer");if(f)f.remove()}
+function renderFocus(){
+ removeFocus();if(!session||!state.focus)return;
+ const e=document.createElement("div");e.className="focus-overlay";e.id="focus-layer";
+ const s=viewSnapshot();
+ e.innerHTML="<div class='focus-phase' id='focus-phase'>"+esc(s.kind.toUpperCase())+"</div><div class='focus-time' id='focus-time'>"+formatClock(s.remaining)+"</div><div class='focus-round' id='focus-round'>"+esc(s.round)+"</div>"+
+ "<button class='focus-unlock' id='focus-unlock' type='button'>Hold to unlock</button><p class='focus-help'>Press and hold for 1.2 seconds to exit focus mode.</p><div class='focus-progress'><div id='focus-progress'></div></div>";
+ document.body.appendChild(e);
+ const btn=$("#focus-unlock");
+ const cancel=()=>{clearTimeout(unlockTimer);const p=$("#focus-progress");if(p){p.style.transition="none";p.style.width="0%"}};
+ const unlock=()=>{state.focus=false;removeFocus();toast("Focus lock off")};
+ btn.addEventListener("pointerdown",ev=>{ev.preventDefault();const p=$("#focus-progress");if(p){p.style.transition="width 1.2s linear";p.style.width="100%"}clearTimeout(unlockTimer);unlockTimer=setTimeout(unlock,1200)});
+ for(const name of ["pointerup","pointercancel","pointerleave"])btn.addEventListener(name,cancel);
+ btn.addEventListener("keydown",ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();clearTimeout(unlockTimer);unlockTimer=setTimeout(unlock,1200)}});
+ btn.addEventListener("keyup",cancel);
+}
+function saveWorkout(form){
+ const obj=Object.fromEntries(new FormData(form).entries());
+ const name=String(obj.name||"").trim();if(!name){toast("Please enter a workout name.");return}
+ const exercises=String(obj.exercises||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const existing=state.builderEditId?data.custom.find(x=>x.id===state.builderEditId):null;
+ const workout=normalizeWorkout({...obj,name,exercises,id:existing?.id||"my-"+Date.now(),type:existing?.type||"custom",favorite:existing?.favorite||false});
+ if(!workout.work||workout.work<1){toast("Work duration must be at least one second.");return}
+ if(existing)data.custom=data.custom.map(w=>w.id===workout.id?workout:w);
+ else data.custom.unshift(workout);
+ state.builder=null;state.builderEditId=null;persist();toast("Workout saved!");nav("workouts")
+}
+function updateBuilderPreview(form){
+ const values=Object.fromEntries(new FormData(form).entries());
+ const w=normalizeWorkout({...values,name:values.name||"My workout",exercises:String(values.exercises||"").split(/\r?\n/)});
+ state.builder=w;
+ const total=$("#builder-duration");if(total)total.textContent=formatTime(compileWorkout(w).total);
+ const set=(id,value)=>{const e=$("#"+id);if(e)e.textContent=value};
+ set("prev-warmup",formatTime(w.warmup));set("prev-work",w.rounds+" × "+formatTime(w.work));set("prev-rest",formatTime(w.rest));set("prev-sets",String(w.sets));set("prev-cooldown",formatTime(w.cooldown));
+}
+function openBuilder(id=null){
+ const w=id?byId(id):null;
+ state.builder=w?normalizeWorkout({...w,id:w.id}):normalizeWorkout({id:"my-"+Date.now(),name:"My interval workout",type:"custom",category:"Custom",work:40,rest:20,rounds:8,sets:1,setRest:60,warmup:120,cooldown:120});
+ // Built-in templates are duplicated rather than edited in-place.
+ state.builderEditId=w&&data.custom.some(x=>x.id===w.id)?w.id:null;
+ if(!state.builderEditId)state.builder.id="my-"+Date.now();
+ nav("builder")
+}
+async function shareWorkout(id){
+ const w=byId(id);if(!w)return;
+ const token=encodeWorkout(w),url=location.origin+location.pathname+"#w="+token;
+ try{
+  if(navigator.share){await navigator.share({title:w.name,text:"Train with me on Tempo Fit",url});return}
+ }catch(e){if(e.name==="AbortError")return}
+ try{await navigator.clipboard.writeText(url);toast("Workout link copied.");return}catch{}
+ dialog("Share workout","<p class='muted-note'>Copy this link and send it to anyone. It contains this workout preset, not your personal training history.</p><textarea class='textarea' readonly id='share-link'>"+esc(url)+"</textarea>","<button class='btn btn-primary' data-action='close-dialog'>Done</button>")
+}
+function downloadBackup(){
+ const body=JSON.stringify({version:1,exportedAt:new Date().toISOString(),settings:data.settings,custom:data.custom,favorites:data.favorites,history:data.history},null,2);
+ const file=new Blob([body],{type:"application/json"});const url=URL.createObjectURL(file);
+ const a=document.createElement("a");a.href=url;a.download="Tempo-Fit-Backup.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);toast("Backup downloaded.")
+}
+function restoreBackup(text){
+ const obj=JSON.parse(text);if(!obj||obj.version!==1||!Array.isArray(obj.custom)||!Array.isArray(obj.history))throw Error("Not a Tempo Fit backup");
+ const custom=obj.custom.slice(0,100).map(normalizeWorkout).filter(w=>w.id!=="custom");
+ const history=obj.history.slice(0,500).filter(x=>x&&typeof x.name==="string"&&Number.isFinite(Number(x.duration))&&Number(x.duration)>=0&&Number(x.duration)<=86400).map(x=>({id:String(x.id||""),name:x.name.slice(0,65),type:String(x.type||"custom"),duration:Number(x.duration),endedAt:String(x.endedAt||""),completed:x.completed!==false}));
+ data.custom=custom;data.history=history;data.favorites=Array.isArray(obj.favorites)?obj.favorites.filter(x=>typeof x==="string").slice(0,150):[];
+ data.settings={...DEFAULT_SETTINGS,...(obj.settings||{})};
+ data.settings.volume=n(data.settings.volume,0,100,65);
+ if(!["light","dark","system"].includes(data.settings.theme))data.settings.theme="light";
+ if(!["camp","beep","chime"].includes(data.settings.soundTheme))data.settings.soundTheme="camp";
+ persist();nav("settings");toast("Backup restored.")
+}
+function checkShared(){
+ const hash=location.hash;
+ if(!hash.startsWith("#w="))return;
+ try{
+  const w=decodeWorkout(hash.substring(3));state.imported=w;
+  dialog("Add shared workout?","<p class='muted-note'>Someone shared this interval preset with you.</p><div class='preview-block'><strong>"+esc(w.name)+"</strong><span>"+esc(shortWork(w))+"</span></div>","<button class='btn btn-secondary' data-action='decline-share'>Not now</button><button class='btn btn-primary' data-action='accept-share'>Save to my workouts</button>");
+ }catch{toast("This workout link is invalid.");history.replaceState(null,"","#home")}
+}
+async function toggleFullscreen(){
+ try{
+  if(document.fullscreenElement)await document.exitFullscreen();
+  else await ($("#coach-display")||document.documentElement).requestFullscreen();
+ }catch{toast("Fullscreen is not supported by this browser.")}
+}
+function action(name,id){
+ if(name==="quick-tabata"){begin(byId("tabata-classic"));return}
+ if(name==="basic"){if(session){toast("Reset your current session to change timers.");return}state.tab="basic";nav("timers");return}
+ if(name==="preset"||name==="open-workout"){if(session){toast("Reset your current session to switch workouts.");return}const w=byId(id);if(w){state.selected=normalizeWorkout(w);state.tab=w.type==="tabata"?"tabata":w.type==="hiit"?"hiit":w.type==="emom"?"emom":"custom";nav("timers")}return}
+ if(name==="timer-tab"){if(session){toast("Reset your current timer to change format.");return}state.tab=id;if(id!=="basic"){const target={tabata:"tabata-classic",hiit:"hiit-burner",emom:"emom-strength",custom:"full-body-circuit"}[id];state.selected=normalizeWorkout(byId(target))}render();return}
+ if(name==="new-workout"){openBuilder();return}
+ if(name==="builder-from-selected"){openBuilder(state.selected.id);return}
+ if(name==="edit-workout"){openBuilder(id);return}
+ if(name==="cancel-builder"){state.builder=null;state.builderEditId=null;nav("workouts");return}
+ if(name==="library-filter"){state.libraryFilter=id;render();return}
+ if(name==="favorite"){if(isFavorite(id))data.favorites=data.favorites.filter(x=>x!==id);else data.favorites.push(id);persist();render();return}
+ if(name==="share-workout"){shareWorkout(id);return}
+ if(name==="delete-workout"){confirmAction("Delete this workout?","The saved workout will be removed. Previous workout history remains intact.","Delete workout","confirm-delete",id);return}
+ if(name==="confirm-delete"){data.custom=data.custom.filter(x=>x.id!==id);data.favorites=data.favorites.filter(x=>x!==id);persist();closeDialog();render();toast("Workout deleted.");return}
+ if(name==="basic-direction"){state.basicDirection=id;render();return}
+ if(name==="start"){if(state.tab==="basic")begin();else begin(state.selected);return}
+ if(name==="pause"){pause();return}
+ if(name==="resume"){resume();return}
+ if(name==="reset-timer"){resetAsked();return}
+ if(name==="confirm-reset"){closeDialog();resetImmediate();return}
+ if(name==="finish-reset"){closeDialog();resetImmediate();return}
+ if(name==="skip"){skip();return}
+ if(name==="lap"){basicLap();return}
+ if(name==="finish-basic"){finishBasic();return}
+ if(name==="show-timer"){nav("timers");return}
+ if(name==="focus-lock"){if(!session){toast("Start a workout first.");return}state.focus=true;renderFocus();return}
+ if(name==="fullscreen"){toggleFullscreen();return}
+ if(name==="test-sound"){playSound("work",true);return}
+ if(name==="stats"||name==="timers"||name==="coach"){nav(name);return}
+ if(name==="close-dialog"){closeDialog();return}
+ if(name==="backdrop"){return}
+ if(name==="history-detail"){const x=data.history.find(h=>h.id===id);if(x)dialog("Workout summary","<p><strong>"+esc(x.name)+"</strong></p><p class='muted-note'>"+new Date(x.endedAt).toLocaleString()+"<br>Duration: "+formatTime(x.duration)+"<br>Status: "+(x.completed?"Completed":"Partial")+"</p>","<button class='btn btn-primary' data-action='close-dialog'>Done</button>");return}
+ if(name==="export"){downloadBackup();return}
+ if(name==="import"){$("#import-file")?.click();return}
+ if(name==="decline-share"){state.imported=null;closeDialog();history.replaceState(null,"","#home");return}
+ if(name==="accept-share"){if(state.imported){const w=normalizeWorkout({...state.imported,id:"my-"+Date.now()});data.custom.unshift(w);state.imported=null;persist();closeDialog();history.replaceState(null,"","#workouts");nav("workouts");toast("Shared workout saved.")}return}
+}
+document.addEventListener("click",event=>{
+ const navButton=event.target.closest("[data-nav]");
+ if(navButton){nav(navButton.getAttribute("data-nav"));return}
+ const button=event.target.closest("[data-action]");if(!button)return;
+ if(button.getAttribute("data-action")==="backdrop"){if(event.target===button)closeDialog();return}
+ action(button.getAttribute("data-action"),button.getAttribute("data-id")||"");
+});
+document.addEventListener("change",event=>{
+ const target=event.target;
+ if(target.matches("[data-setting]")){
+  const key=target.getAttribute("data-setting"),value=target.type==="checkbox"?target.checked:target.type==="range"?n(target.value,0,100,65):target.value;
+  if(!Object.hasOwn(DEFAULT_SETTINGS,key))return;
+  data.settings[key]=value;persist();render();return;
+ }
+ if(target.id==="chosen-workout"){
+  if(session)return;
+  const w=byId(target.value);if(w){state.selected=normalizeWorkout(w);render()}
+  return;
+ }
+ if(["basic-min","basic-sec"].includes(target.id)){
+  const m=n($("#basic-min")?.value,0,600,5),s=n($("#basic-sec")?.value,0,59,0);
+  state.basicDuration=Math.max(1,m*60+s);render();return;
+ }
+ if(target.id.startsWith("cfg-")){
+  if(session)return;
+  const key=target.id.substring(4);
+  if(["work","rest","rounds","sets"].includes(key)){
+   const rules={work:[1,3600],rest:[0,3600],rounds:[1,99],sets:[1,20]};
+   const range=rules[key];state.selected=normalizeWorkout({...state.selected,[key]:n(target.value,...range,state.selected[key])});
+   render();
+  }return;
+ }
+ if(target.id==="import-file"&&target.files?.[0]){
+  const f=target.files[0];if(f.size>2_000_000){toast("Backup is too large.");return}
+  f.text().then(content=>{try{restoreBackup(content)}catch{toast("That file is not a valid Tempo Fit backup.")}}).catch(()=>toast("Could not read backup."));target.value="";return
+ }
+});
+document.addEventListener("input",event=>{
+ const form=event.target.closest("#builder-form");
+ if(form)updateBuilderPreview(form)
+});
+document.addEventListener("submit",event=>{
+ if(event.target.id==="builder-form"){event.preventDefault();saveWorkout(event.target)}
+});
+document.addEventListener("keydown",event=>{
+ if(event.key==="Escape"){closeDialog();return}
+ if(event.key===" "&&["timers","coach"].includes(state.view)&&!["INPUT","TEXTAREA","SELECT","BUTTON"].includes(document.activeElement?.tagName)){
+  event.preventDefault();if(session){if(session.running)pause();else resume()}else if(state.tab==="basic")begin();else begin(state.selected)
+ }
+});
+document.addEventListener("visibilitychange",()=>{
+ if(!document.hidden&&session?.running){awake();tick()}
+});
+window.addEventListener("pagehide",releaseWake);
+window.addEventListener("hashchange",()=>{if(location.hash.startsWith("#w="))checkShared()});
+if(window.matchMedia){
+ window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",()=>{if(data.settings.theme==="system")applyTheme()});
+}
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+if(location.hash&&/^#(home|timers|workouts|builder|stats|settings|coach)$/.test(location.hash)){
+ state.view=location.hash.slice(1);
+}
+state.tab="tabata";
+render();checkShared();
