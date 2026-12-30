@@ -10,7 +10,7 @@ test("home, tabs and coach display render without browser errors",async({page})=
  await page.locator("[data-nav='workouts']:visible").first().click();
  await expect(page.getByRole("heading",{name:"Workouts & presets"})).toBeVisible();
  await page.locator("[data-nav='stats']:visible").first().click();
- await expect(page.getByRole("heading",{name:"Every session adds up."})).toHaveCount(0);
+ await expect(page.getByRole("heading",{name:"Every session adds up."})).toBeVisible();
  await page.locator("[data-nav='settings']:visible").first().click();
  await expect(page.getByRole("heading",{name:"Make it yours."})).toBeVisible();
  expect(errors).toEqual([]);
