@@ -127,7 +127,7 @@ function renderTimers(){
  numberField("Rest","cfg-rest",workout.rest,0,3600,"seconds"),
  numberField("Rounds","cfg-rounds",workout.rounds,1,99,"per set"),
  numberField("Sets","cfg-sets",workout.sets,1,20,"total"),
- "</div><div class='label-divider'></div><div class='switch-row'><strong>Total duration</strong><strong>"+formatTime(stats.total)+"</strong></div><p class='muted-note'>Optional warm-up, cooldown, set breaks and exercise labels are available in the workout builder.</p></div>"
+ "</div><label class='switch-row'><span><strong>Rest after final round</strong><p>Classic Tabata lasts four minutes.</p></span><span class='switch'><input id='cfg-finalrest' type='checkbox' "+(workout.finalRest?"checked":"")+" "+(locked?"disabled":"")+"><span></span></span></label><div class='label-divider'></div><div class='switch-row'><strong>Total duration</strong><strong>"+formatTime(stats.total)+"</strong></div><p class='muted-note'>Optional warm-up, cooldown, set breaks and exercise labels are available in the workout builder.</p></div>"
  ].join("");
  const right2="<div class='card config-card'><h3>Audio & focus</h3>"+
  toggle("sound","Interval sounds","Long camp horn, chimes or beeps",data.settings.sound)+
@@ -172,7 +172,7 @@ function renderBuilder(){
  numberField("Sets","sets",w.sets,1,20,"sets")+
  numberField("Set break","setRest",w.setRest,0,3600)+
  numberField("Cooldown","cooldown",w.cooldown,0,3600)+
- "</div><p class='group-title'>Exercise names (optional)</p><div class='field'><label for='b-exercises'>One name per line. Rotates through rounds.</label><textarea class='textarea' id='b-exercises' name='exercises' placeholder='Squats&#10;Push-ups&#10;Lunges'>"+esc(w.exercises.join("\n"))+"</textarea></div>"+
+ "</div><label class='switch-row' style='margin-top:14px'><span><strong>Include final rest</strong><p>Add a rest period after the final work interval.</p></span><span class='switch'><input type='checkbox' name='finalRest' value='on' id='b-finalrest' "+(w.finalRest?"checked":"")+"><span></span></span></label><p class='group-title'>Exercise names (optional)</p><div class='field'><label for='b-exercises'>One name per line. Rotates through rounds.</label><textarea class='textarea' id='b-exercises' name='exercises' placeholder='Squats&#10;Push-ups&#10;Lunges'>"+esc(w.exercises.join("\n"))+"</textarea></div>"+
  "<div class='builder-actions'><button type='submit' class='btn btn-primary'>"+icon("check")+" Save workout</button><button type='button' class='btn btn-secondary' data-action='cancel-builder'>Cancel</button></div></form>"+
  "<div class='builder-preview card'><h3>Session preview</h3><p class='muted-note'>Estimated total time</p><div class='preview-total' id='builder-duration'>"+formatTime(p.total)+"</div><div class='preview-list'><div class='preview-block'><span><i></i> Warm-up</span><b id='prev-warmup'>"+formatTime(w.warmup)+"</b></div><div class='preview-block'><span><i></i> Work intervals</span><b id='prev-work'>"+w.rounds+" × "+formatTime(w.work)+"</b></div><div class='preview-block rest'><span><i></i> Rest intervals</span><b id='prev-rest'>"+formatTime(w.rest)+"</b></div><div class='preview-block'><span><i></i> Sets</span><b id='prev-sets'>"+w.sets+"</b></div><div class='preview-block cooldown'><span><i></i> Cooldown</span><b id='prev-cooldown'>"+formatTime(w.cooldown)+"</b></div></div>"+
  "<p class='muted-note' style='margin-top:14px'>No unnecessary rest is added after the final round. Set breaks only occur between sets.</p>"+
@@ -457,7 +457,7 @@ function saveWorkout(form){
  const name=String(obj.name||"").trim();if(!name){toast("Please enter a workout name.");return}
  const exercises=String(obj.exercises||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  const existing=state.builderEditId?data.custom.find(x=>x.id===state.builderEditId):null;
- const workout=normalizeWorkout({...obj,name,exercises,id:existing?.id||"my-"+Date.now(),type:existing?.type||"custom",favorite:existing?.favorite||false});
+ const workout=normalizeWorkout({...obj,name,exercises,finalRest:!!obj.finalRest,id:existing?.id||"my-"+Date.now(),type:existing?.type||"custom",favorite:existing?.favorite||false});
  if(!workout.work||workout.work<1){toast("Work duration must be at least one second.");return}
  if(existing)data.custom=data.custom.map(w=>w.id===workout.id?workout:w);
  else data.custom.unshift(workout);
@@ -465,7 +465,7 @@ function saveWorkout(form){
 }
 function updateBuilderPreview(form){
  const values=Object.fromEntries(new FormData(form).entries());
- const w=normalizeWorkout({...values,name:values.name||"My workout",exercises:String(values.exercises||"").split(/\r?\n/)});
+ const w=normalizeWorkout({...values,name:values.name||"My workout",finalRest:!!values.finalRest,exercises:String(values.exercises||"").split(/\r?\n/)});
  state.builder=w;
  const total=$("#builder-duration");if(total)total.textContent=formatTime(compileWorkout(w).total);
  const set=(id,value)=>{const e=$("#"+id);if(e)e.textContent=value};
@@ -582,6 +582,7 @@ document.addEventListener("change",event=>{
  if(target.id.startsWith("cfg-")){
   if(session)return;
   const key=target.id.substring(4);
+  if(key==="finalrest"){state.selected=normalizeWorkout({...state.selected,finalRest:target.checked});render();return}
   if(["work","rest","rounds","sets"].includes(key)){
    const rules={work:[1,3600],rest:[0,3600],rounds:[1,99],sets:[1,20]};
    const range=rules[key];state.selected=normalizeWorkout({...state.selected,[key]:n(target.value,...range,state.selected[key])});
