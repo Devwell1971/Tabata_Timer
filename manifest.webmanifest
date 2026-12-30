@@ -1,1 +1,19 @@
-{"name":"Tabata Workout Timer","short_name":"Tabata","start_url":"./","display":"standalone","background_color":"#101827","theme_color":"#111827","description":"Adjustable work/rest interval timer with a happy camp horn.","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
+{
+  "name": "Tempo Fit — Interval Training",
+  "short_name": "Tempo Fit",
+  "id": "./",
+  "start_url": "./#home",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f8fb",
+  "theme_color": "#ff6555",
+  "description": "Premium workout intervals, Tabata, HIIT, custom presets and training insights.",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
