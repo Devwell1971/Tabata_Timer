@@ -85,7 +85,7 @@ test("mobile and desktop layouts avoid horizontal scrolling",async({page})=>{
  }
 });
 test("focus lock can be deliberately unlocked",async({page})=>{
- await page.locator("[data-action='quick-tabata']").first().click();
+ await page.locator("[data-action='quick-tabata']:visible").first().click();
  await page.locator("[data-action='focus-lock']").first().click();
  await expect(page.locator("#focus-layer")).toBeVisible();
  const btn=page.locator("#focus-unlock");
