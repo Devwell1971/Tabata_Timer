@@ -1,14 +1,26 @@
-# Tabata Workout Timer
+# Tempo Fit — Web Edition
 
-A standalone static workout timer, with no Replit, database, build process, package manager or external service dependency.
+A responsive, self-contained workout timer web app inspired by a native iOS design concept. Built in plain HTML, CSS and JavaScript modules. No backend, build tools, React, ads or third-party JavaScript.
 
-Features: adjustable work (1–3600 sec), rest (0–3600 sec), rounds (1–99); Start, Pause, Resume, Reset; long cheerful brass-style horn on transitions, rising finish fanfare, sound test and mute; phone-friendly display; installable PWA with offline asset cache.
+## Working features
+- Basic stopwatch / countdown timer with pause, resume, reset, lap recording and completion logging.
+- Tabata, HIIT, EMOM, AMRAP, circuit, run/walk and adjustable interval presets.
+- Custom workout builder: work, rest, rounds, sets, between-set breaks, warm-up, cool-down and exercise names.
+- Saved workouts, favourites, duplication, editing, deletion, shareable preset links.
+- Local workout history, completed sessions, streaks and weekly training chart.
+- Audio options: long cheerful camp horn, clean beeps or softer chimes, optional voice coach, final three-second countdown, and vibration when supported.
+- Coach display, fullscreen support, accidental-touch focus lock, screen wake lock when supported.
+- Light/dark/system themes, large numerals, local data import/export.
+- PWA installation and offline caching with service worker (served over HTTPS or localhost).
 
-## Run locally
-Open `index.html` in a browser. Sound requires a user click before playing, as required by modern browsers. For service worker and install support, use a local web server or HTTPS hosting.
+## Known platform limitations
+This is a website, not yet a native iOS/Watch app. Apple Health/HealthKit, Watch companion, Dynamic Island, Live Activities and OS-guaranteed background audio are not implemented in this version. Browsers may suspend background timers or audio when the screen locks. Elapsed time is computed from a monotonic clock so time accuracy catches up when a suspended tab resumes, but cues skipped while asleep cannot be replayed reliably. Wake Lock may not be supported in your browser. Health data is never collected.
 
-## GitHub Pages
-Create a new repository, upload all files (including `.github/workflows/pages.yml`), and push to `main`. Under Settings → Pages, set Source to **GitHub Actions**. The included workflow deploys the site automatically on pushes to `main`.
+## Run
+Open index.html in a browser with a local HTTP server, e.g. using Python: python3 -m http.server 8000 (then visit http://localhost:8000). Direct file:// opening can block JavaScript modules.
 
-## Notes
-The browser must remain active for reliably audible alerts, especially on phones with the screen locked. Browser background throttling or device mute may prevent sounds. The clock uses monotonic time to avoid drift while it is active.
+## Deploy
+GitHub Pages is configured in .github/workflows/pages.yml. Push main and the site is deployed automatically when GitHub Pages Source is GitHub Actions.
+
+## Test
+Automated tests can use core.js directly (all timing/formatting and workout plan functions are pure). Browser smoke tests should cover setup, preset selection, saving a workout, timer running, pause/resume/skip, focus lock, stats persistence, sharing, theme, and mobile widths.

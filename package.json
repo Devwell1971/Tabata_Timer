@@ -1,0 +1,13 @@
+{
+  "name": "tempo-fit-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:unit": "node --test tests/core.test.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

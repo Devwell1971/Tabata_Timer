@@ -1,0 +1,105 @@
+import {test,expect} from "@playwright/test";
+const runtimeErrors=new WeakMap();
+test.beforeEach(async({page})=>{
+ const errors=[];page.on("pageerror",e=>errors.push(e.message));runtimeErrors.set(page,errors);
+ await page.goto("/");
+ await expect(page.locator(".hero h2")).toBeVisible();
+});
+test.afterEach(async({page})=>{expect(runtimeErrors.get(page)||[]).toEqual([])});
+test("home, tabs and coach display render without browser errors",async({page})=>{
+ const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.locator("[data-nav='timers']:visible").first().click();
+ await expect(page.locator("#timer-digits")).toBeVisible();
+ await page.locator("[data-nav='workouts']:visible").first().click();
+ await expect(page.getByRole("heading",{name:"Workouts & presets"})).toBeVisible();
+ await page.locator("[data-nav='stats']:visible").first().click();
+ await expect(page.getByRole("heading",{name:"Every session adds up."})).toBeVisible();
+ await page.locator("[data-nav='settings']:visible").first().click();
+ await expect(page.getByRole("heading",{name:"Make it yours."})).toBeVisible();
+ expect(errors).toEqual([]);
+});
+test("basic countdown finishes and is recorded in stats",async({page})=>{
+ await page.locator("[data-nav='timers']:visible").first().click();
+ await page.locator("[data-action='timer-tab'][data-id='basic']").click();
+ await page.locator("#basic-min").fill("0");
+ await page.locator("#basic-sec").fill("1");
+ await page.locator("#basic-sec").blur();
+ await page.locator("#timer-primary").click();
+ await expect(page.locator("#modal-title")).toContainText("Workout complete",{timeout:7000});
+ await page.locator("[data-action='finish-reset']").click();
+ await page.locator("[data-nav='stats']:visible").first().click();
+ await expect(page.locator(".stat-large.blue b")).toHaveText("1");
+});
+test("Tabata timing transitions and finishes accurately",async({page})=>{
+ await page.locator("[data-nav='timers']:visible").first().click();
+ await page.locator("#cfg-work").fill("1");
+ await page.locator("#cfg-work").blur();
+ await page.locator("#cfg-rest").fill("1");
+ await page.locator("#cfg-rest").blur();
+ await page.locator("#cfg-rounds").fill("2");
+ await page.locator("#cfg-rounds").blur();
+ await page.locator("#timer-primary").click();
+ await expect(page.locator("#timer-phase")).toHaveText("WORK");
+ await expect(page.locator("#timer-phase")).toHaveText("REST",{timeout:6000});
+ await expect(page.locator("#modal-title")).toContainText("Workout complete",{timeout:9000});
+});
+test("create, favorite and persist a custom workout",async({page})=>{
+ await page.locator("[data-nav='workouts']:visible").first().click();
+ await page.locator("[data-action='new-workout']").first().click();
+ await page.locator("#b-name").fill("Morning Energy");
+ await page.locator("#work").fill("25");
+ await page.locator("#rest").fill("15");
+ await page.locator("#rounds").fill("5");
+ await page.locator("#b-exercises").fill("Squats\nLunges");
+ await page.locator("#builder-form button[type='submit']").click();
+ await expect(page.locator(".workout-card h3",{hasText:"Morning Energy"})).toHaveCount(1);
+ await page.locator(".workout-card",{hasText:"Morning Energy"}).locator("[data-action='favorite']").click();
+ await page.reload();
+ await page.locator("[data-nav='workouts']:visible").first().click();
+ await page.locator("[data-action='library-filter'][data-id='favorites']").click();
+ await expect(page.locator(".workout-card h3",{hasText:"Morning Energy"})).toBeVisible();
+});
+test("count-up timer pauses and resumes without drifting",async({page})=>{
+ await page.locator("[data-nav='timers']:visible").first().click();
+ await page.locator("[data-action='timer-tab'][data-id='basic']").click();
+ await page.locator("[data-action='basic-direction'][data-id='up']").click();
+ await page.locator("#timer-primary").click();
+ await page.waitForTimeout(1250);
+ await page.locator("#timer-primary").click();
+ const held=await page.locator("#timer-digits").textContent();
+ await page.waitForTimeout(1100);
+ await expect(page.locator("#timer-digits")).toHaveText(held);
+ await page.locator("#timer-primary").click();
+ await page.waitForTimeout(1100);
+ expect(await page.locator("#timer-digits").textContent()).not.toBe(held);
+});
+test("theme preferences survive reload",async({page})=>{
+ await page.locator("[data-nav='settings']:visible").first().click();
+ await page.locator("[data-setting='theme']").selectOption("dark");
+ await expect(page.locator("html")).toHaveClass(/dark-mode/);
+ await page.reload();
+ await expect(page.locator("html")).toHaveClass(/dark-mode/);
+});
+test("mobile and desktop layouts avoid horizontal scrolling",async({page})=>{
+ for(const view of ["home","timers","workouts","stats","settings"]){
+  await page.locator("[data-nav='"+view+"']:visible").first().click();
+  const x=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+  expect(x,view+" overflow").toBeLessThanOrEqual(1);
+ }
+ await page.setViewportSize({width:320,height:780});
+ for(const view of ["home","timers","workouts","stats","settings"]){
+  await page.locator("[data-nav='"+view+"']:visible").first().click();
+  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+  expect(overflow,view+" 320px overflow").toBeLessThanOrEqual(1);
+ }
+});
+test("focus lock can be deliberately unlocked",async({page})=>{
+ await page.locator("[data-action='quick-tabata']:visible").first().click();
+ await page.locator("[data-action='focus-lock']").first().click();
+ await expect(page.locator("#focus-layer")).toBeVisible();
+ const btn=page.locator("#focus-unlock");
+ const box=await btn.boundingBox();
+ await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+ await page.mouse.down();await page.waitForTimeout(1400);await page.mouse.up();
+ await expect(page.locator("#focus-layer")).toHaveCount(0);
+});
