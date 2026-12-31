@@ -36,4 +36,19 @@ for kind in Kind.allCases where kind != .stopwatch {
         precondition(s.index(at(Double(phase.end))) == i + 1)
     }
 }
-print("Timer checks passed")
+// v1.01: independent, typed quick-time snapshots and numeric field constraints.
+let defaults = Workout.defaultQuickTimes
+precondition(defaults.map(\.kind) == [.basic, .tabata, .hiit])
+precondition(defaults[0].work == 30 && defaults[1].total == 240)
+var quick = defaults[1]
+quick.setField(.work, value: 45); quick.setField(.rest, value: 15); quick.setField(.rounds, value: 12)
+precondition(quick.total == 720 && defaults[1].work == 20 && defaults[1].rounds == 8)
+let restored = try JSONDecoder().decode([Workout].self, from: JSONEncoder().encode([quick, defaults[2]]))
+precondition(restored == [quick, defaults[2]])
+var emom = Workout.preset(.emom)
+emom.setField(.work, value: 35); precondition(emom.work == 35 && emom.rest == 25)
+emom.setField(.rest, value: 15); precondition(emom.work == 45 && emom.rest == 15)
+var short = Workout.preset(.basic)
+short.setField(.countdown, value: 0); precondition(short.work == 1)
+short.setField(.countdown, value: 100000); precondition(short.work == 86400)
+print("Timer and quick-time checks passed")

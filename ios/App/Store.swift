@@ -13,6 +13,19 @@ struct TrainingData: Codable {
     var history = [ResultEntry]()
     var options = Options()
     var session: Session?
+    var quickTimes = Workout.defaultQuickTimes
+
+    private enum CodingKeys: String, CodingKey { case library, history, options, session, quickTimes }
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        library = try c.decodeIfPresent([Workout].self, forKey: .library) ?? []
+        history = try c.decodeIfPresent([ResultEntry].self, forKey: .history) ?? []
+        options = try c.decodeIfPresent(Options.self, forKey: .options) ?? Options()
+        session = try c.decodeIfPresent(Session.self, forKey: .session)
+        // Missing field is an existing v1.0 installation; never replace its history or library.
+        quickTimes = try c.decodeIfPresent([Workout].self, forKey: .quickTimes) ?? Workout.defaultQuickTimes
+    }
 }
 
 @MainActor
@@ -57,6 +70,15 @@ final class Store: ObservableObject {
         else { data.library.append(workout) }
         persist()
     }
+    func saveQuickTime(_ workout: Workout) {
+        if let index = data.quickTimes.firstIndex(where: { $0.id == workout.id }) {
+            data.quickTimes[index] = workout
+        } else { data.quickTimes.insert(workout, at: 0) }
+        persist()
+    }
+    func deleteQuickTime(_ id: UUID) {
+        data.quickTimes.removeAll { $0.id == id }; persist()
+    }
     func foreground(_ active: Bool) {
         inForeground = active
         // There is no audio, notification or Live Activity work on a fresh launch.
@@ -66,9 +88,9 @@ final class Store: ObservableObject {
         if active {
             tick(silent: true)
             guard data.session != nil else { return }
-            if data.session?.running == true && options.sound { cues.activate() }
+            if data.session?.running == true && (options.sound || options.voice) { cues.activate() }
             sync()
-        } else { persist() }
+        } else { cues.stop(); persist() }
     }
     func sync() {
         persist()
@@ -98,8 +120,8 @@ final class Store: ObservableObject {
         } else {
             let starting = s.elapsed(now) == 0
             s.resume(now)
-            if options.sound { cues.activate() }
-            if starting && s.workout.kind != .basic && !s.stopwatch {
+            if options.sound || options.voice { cues.activate() }
+            if starting {
                 cues.cue(s.phase(now)?.label ?? "Start", options: options)
             }
         }
@@ -135,8 +157,8 @@ final class Store: ObservableObject {
         }
         reset(close: true)
         if !silent {
-            if options.sound { cues.activate() }
-            cues.cue("Workout complete", options: options)
+            if options.sound || options.voice { cues.activate() }
+            cues.cue("Workout complete. Great job!", options: options)
         }
         message = duration > 0 ? "\(session.workout.name) complete · \(clockText(duration)) saved in Stats." : "No training time to save."
     }
@@ -150,7 +172,7 @@ final class Store: ObservableObject {
         if s.index(last) != s.index(now) {
             cues.cue(p.label, options: options)
         } else if left <= 3 && left != previousSecond && options.sound && options.countdown && p.duration > 3 {
-            cues.play(.beep)
+            cues.tick(options: options)
         }
         previousSecond = left
     }

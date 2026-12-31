@@ -76,24 +76,12 @@ struct Home: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle().fill(LinearGradient(colors: [.purple,.cyan], startPoint: .leading, endPoint: .trailing))
-                        Circle().fill(Color.indigo).padding(5)
-                        Image(systemName: "play.fill").foregroundStyle(.white)
-                    }.frame(width: 50,height: 50)
-                    VStack(alignment: .leading, spacing: 0) {
-                        (Text("Workout Timer ") + Text("Pro").foregroundColor(.brand))
-                            .font(.system(size: 29, weight: .black)).lineLimit(1).minimumScaleFactor(0.65)
-                        (Text("by ") + Text("Flexibeast").foregroundColor(.brand)).font(.title3.bold())
-                    }.italic()
-                }.accessibilityElement(children: .ignore).accessibilityLabel("Workout Timer Pro by Flexibeast")
-                Color.clear.aspectRatio(2.1, contentMode: .fit)
-                    .background { Image("Hero").resizable().scaledToFill() }
-                    .overlay(alignment: .leading) {
-                        Text("Ready\nto train?").font(.system(size: 39, weight: .black)).italic()
-                            .foregroundStyle(.white).padding(.leading, 20).minimumScaleFactor(0.6)
-                    }.clipShape(RoundedRectangle(cornerRadius: 22))
+                VStack(alignment: .leading, spacing: 0) {
+                    (Text("Workout Timer ") + Text("Pro").foregroundColor(.brand))
+                        .font(.system(size: 29, weight: .black)).lineLimit(1).minimumScaleFactor(0.65)
+                    (Text("by ") + Text("Flexibeast").foregroundColor(.brand)).font(.title3.bold())
+                }.italic().accessibilityElement(children: .ignore).accessibilityLabel("Workout Timer Pro by Flexibeast")
+                QuickTimesSection()
                 Text("Quick start").font(.title.bold())
                 LazyVGrid(columns: [GridItem(.flexible()),GridItem(.flexible())], spacing: 12) {
                     ForEach([Kind.basic, .tabata, .hiit, .emom]) { kind in

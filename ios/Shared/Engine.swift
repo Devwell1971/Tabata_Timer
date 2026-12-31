@@ -76,6 +76,32 @@ struct Workout: Identifiable, Codable, Equatable {
         return result
     }
     var total: Int { phases().last?.end ?? 0 }
+
+    // Quick times are independent snapshots of the full typed workout.
+    static var defaultQuickTimes: [Workout] {
+        var basic = preset(.basic); basic.name = "30 seconds"; basic.work = 30
+        var tabata = preset(.tabata); tabata.name = "Tabata Classic"
+        var hiit = preset(.hiit); hiit.name = "HIIT Burner"
+        return [basic, tabata, hiit]
+    }
+    var isBasicMode: Bool { kind == .basic || kind == .stopwatch }
+    var quickDetail: String {
+        if kind == .basic { return "Countdown" }
+        if kind == .stopwatch { return "Count up" }
+        return "\(work)s / \(rest)s · \(rounds)r" + (sets > 1 ? " × \(sets)" : "")
+    }
+    mutating func setField(_ field: TimerField, value: Int) {
+        switch field {
+        case .countdown: work = min(86400, max(1, value))
+        case .work:
+            work = min(kind == .emom ? 60 : 3600, max(1, value))
+            if kind == .emom { rest = 60 - work }
+        case .rest:
+            rest = min(kind == .emom ? 59 : 3600, max(0, value))
+            if kind == .emom { work = 60 - rest }
+        case .rounds: rounds = min(99, max(1, value))
+        }
+    }
 }
 
 struct Session: Codable, Identifiable {
@@ -150,4 +176,32 @@ func clockText(_ seconds: Double, countUp: Bool = false) -> String {
     let t = max(0, Int(countUp ? floor(seconds) : ceil(seconds)))
     return t >= 3600 ? String(format: "%d:%02d:%02d", t/3600, (t/60)%60, t%60)
         : String(format: "%02d:%02d", t/60, t%60)
+}
+
+enum TimerField: String, Identifiable {
+    case countdown, work, rest, rounds
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .countdown: return "Set time"
+        case .work: return "Work time"
+        case .rest: return "Rest time"
+        case .rounds: return "Rounds"
+        }
+    }
+    func value(in workout: Workout) -> Int {
+        switch self {
+        case .countdown, .work: return workout.work
+        case .rest: return workout.rest
+        case .rounds: return workout.rounds
+        }
+    }
+    func limits(in workout: Workout) -> ClosedRange<Int> {
+        switch self {
+        case .countdown: return 1...86400
+        case .work: return 1...(workout.kind == .emom ? 60 : 3600)
+        case .rest: return 0...(workout.kind == .emom ? 59 : 3600)
+        case .rounds: return 1...99
+        }
+    }
 }

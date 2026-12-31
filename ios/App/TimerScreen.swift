@@ -7,14 +7,22 @@ struct TimerScreen: View {
     @State private var discard = false
     @State private var editing = false
     @State private var locked = false
-    @State private var duration = false
+    @State private var numericField: TimerField?
+    @State private var quickEditor: QuickTimeRequest?
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let session = store.data.session {
-                    timer(session)
-                } else { Color.canvas }
+            GeometryReader { geometry in
+                let wide = geometry.size.width > geometry.size.height
+                Group {
+                    if let session = store.data.session {
+                        if wide { landscape(session) }
+                        else { timer(session) }
+                    } else { Color.canvas }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.canvas)
+                .toolbar(wide ? .hidden : .visible, for: .navigationBar)
             }
             .background(Color.canvas)
             .navigationTitle(store.data.session?.workout.name ?? "Timer")
@@ -50,14 +58,46 @@ struct TimerScreen: View {
                     NavigationStack { Builder(workout: s.workout, editingTimer: true) }
                 }
             }
-            .sheet(isPresented: $duration) {
-                if let s = store.data.session { DurationEditor(seconds: s.workout.work).presentationDetents([.medium]) }
+            .sheet(item: $numericField) { field in
+                if let s = store.data.session {
+                    NumericTimerEditor(field: field, workout: s.workout) { value in
+                        var workout = s.workout
+                        workout.setField(field, value: value)
+                        store.change(workout)
+                    }
+                }
+            }
+            .sheet(item: $quickEditor) { request in
+                NavigationStack { QuickTimeEditor(request: request) }
             }
             .alert("Workout Timer Pro", isPresented: Binding(get: { store.message != nil && store.showingTimer }, set: { if !$0 { store.message = nil } })) {
                 Button("OK") { store.message = nil }
             } message: { Text(store.message ?? "") }
         }.interactiveDismissDisabled()
         .onReceive(ticker) { _ in store.tick() }
+    }
+
+    private func landscape(_ s: Session) -> some View {
+        let elapsed = s.elapsed(store.now)
+        let phase = s.phase(store.now)
+        let left = s.stopwatch ? elapsed : max(0, Double(phase?.end ?? 0) - elapsed)
+        let basic = s.workout.isBasicMode
+        let tint: Color = basic ? .brand : phase?.role == .work ? .coral : .teal
+        let status = !s.running ? (elapsed == 0 ? "Ready" : "Paused") : (basic ? "Running" : (phase?.label ?? "Complete"))
+        return GeometryReader { proxy in
+            VStack(spacing: 8) {
+                Text(status.uppercased()).font(.system(size: min(42, proxy.size.height * 0.09), weight: .black, design: .rounded))
+                    .tracking(2).foregroundStyle(tint)
+                Text(clockText(left, countUp: s.stopwatch))
+                    .font(.system(size: proxy.size.height * 0.54, weight: .black, design: .rounded))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.15)
+                    .frame(maxWidth: .infinity)
+                if !basic, let phase, phase.round > 0 {
+                    Text("Round \(phase.round) of \(s.workout.rounds)" + (s.workout.sets > 1 ? " · Set \(phase.set) of \(s.workout.sets)" : ""))
+                        .font(.title2.bold()).foregroundStyle(.secondary)
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.horizontal, 12)
+        }.accessibilityElement(children: .combine)
     }
 
     private func timer(_ s: Session) -> some View {
@@ -93,6 +133,13 @@ struct TimerScreen: View {
                         } else { Text(p.label).font(.title2.bold()) }
                     }
                 }
+                if !basic {
+                    HStack(spacing: 8) {
+                        IntervalBox(label: "Work", value: clockText(Double(s.workout.work)), tint: .coral, editable: idle && !locked) { numericField = .work }
+                        IntervalBox(label: "Rest", value: clockText(Double(s.workout.rest)), tint: .teal, editable: idle && !locked) { numericField = .rest }
+                        IntervalBox(label: "Rounds", value: String(s.workout.rounds), tint: .brand, editable: idle && !locked) { numericField = .rounds }
+                    }
+                }
                 ZStack {
                     Circle().stroke(colour.opacity(0.16), lineWidth: 18)
                     Circle().trim(from: 0, to: CGFloat(min(1, max(0, progress))))
@@ -106,25 +153,36 @@ struct TimerScreen: View {
                             Text(p.label.uppercased()).font(.headline.bold()).lineLimit(2).minimumScaleFactor(0.7)
                                 .multilineTextAlignment(.center).foregroundStyle(.white)
                                 .padding(.horizontal, 20).padding(.vertical, 7).background(colour, in: Capsule())
-                        } else if basic && idle && !s.stopwatch {
-                            Button("Set time") { duration = true }.font(.headline).disabled(locked)
                         } else if s.stopwatch {
                             Text(String(format: ".%01d", Int(elapsed * 10) % 10)).font(.title.bold()).monospacedDigit()
                         }
+                        if idle && !locked && !s.stopwatch {
+                            Label("Tap to edit", systemImage: "pencil").font(.caption.bold()).foregroundStyle(.secondary)
+                        }
                     }.padding(.horizontal, 24)
-                }.aspectRatio(1, contentMode: .fit).frame(maxWidth: 360).padding(12)
+                }.aspectRatio(1, contentMode: .fit).frame(maxWidth: basic ? 360 : 295).padding(10)
+                    .overlay {
+                        if idle && !locked && !s.stopwatch {
+                            Button { numericField = basic ? .countdown : .work } label: {
+                                Circle().fill(Color.clear).contentShape(Circle())
+                            }.buttonStyle(.plain).accessibilityLabel(basic ? "Edit countdown time" : "Edit work time")
+                        }
+                    }
                 if locked {
                     Label("Controls locked. Tap the lock to unlock.", systemImage: "lock.fill").font(.callout)
                 } else {
                     if basic && !s.stopwatch {
-                        HStack {
-                            ForEach([-60, 60, 300], id: \.self) { delta in
-                                Button((delta > 0 ? "+" : "") + "\(delta / 60) min") {
-                                    store.now = Date()
-                                    store.data.session?.adjust(delta, at: store.now); store.sync()
-                                }.font(.headline).frame(maxWidth: .infinity, minHeight: 44)
-                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.brand.opacity(0.3)))
+                        HStack(spacing: 8) {
+                            adjustment(-15)
+                            if idle {
+                                Button { numericField = .countdown } label: {
+                                    Label("Set time", systemImage: "pencil").font(.headline)
+                                        .lineLimit(1).minimumScaleFactor(0.7)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.brand, lineWidth: 1.4))
+                                }.buttonStyle(.plain).foregroundStyle(Color.brand)
                             }
+                            adjustment(15)
                         }
                     } else if !basic {
                         let next = s.index(t) + 1
@@ -152,6 +210,11 @@ struct TimerScreen: View {
                             }
                         }
                     }
+                    if idle {
+                        Button { quickEditor = .new(from: s.workout) } label: {
+                            Label("Save quick time", systemImage: "plus").font(.headline)
+                        }.frame(minHeight: 44)
+                    }
                     if !idle {
                         Button("Finish and save") {
                             store.now = Date()
@@ -174,28 +237,131 @@ struct TimerScreen: View {
             }.padding(20)
         }
     }
+
+    private func adjustment(_ delta: Int) -> some View {
+        Button(delta > 0 ? "+15s" : "−15s") {
+            store.now = Date()
+            store.data.session?.adjust(delta, at: store.now); store.sync()
+        }.font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.brand.opacity(0.35)))
+            .buttonStyle(.plain)
+    }
 }
 
-private struct DurationEditor: View {
-    @EnvironmentObject var store: Store
-    @Environment(\.dismiss) var dismiss
-    @State private var minutes: Int
-    @State private var remainder: Int
-    init(seconds: Int) {
-        _minutes = State(initialValue: seconds / 60)
-        _remainder = State(initialValue: seconds % 60)
+struct IntervalBox: View {
+    let label: String
+    let value: String
+    let tint: Color
+    var editable = true
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 3) {
+                    Text(label).font(.caption.bold()).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    if editable { Image(systemName: "pencil").font(.caption2).foregroundStyle(tint) }
+                }
+                Text(value).font(.system(size: 26, weight: .black, design: .rounded))
+                    .monospacedDigit().foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.5)
+            }.padding(10).frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(tint.opacity(0.45), lineWidth: 1.4))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(!editable).accessibilityLabel("\(label), \(value)")
+    }
+}
+
+struct NumericTimerEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    private enum Entry: Hashable { case minutes, seconds, rounds }
+    @FocusState private var focus: Entry?
+    @State private var minutes: String
+    @State private var seconds: String
+    @State private var rounds: String
+    let field: TimerField
+    let workout: Workout
+    let apply: (Int) -> Void
+    init(field: TimerField, workout: Workout, apply: @escaping (Int) -> Void) {
+        self.field = field; self.workout = workout; self.apply = apply
+        let value = field.value(in: workout)
+        _minutes = State(initialValue: String(value / 60))
+        _seconds = State(initialValue: String(format: "%02d", value % 60))
+        _rounds = State(initialValue: String(value))
+    }
+    private var raw: Int {
+        field == .rounds ? (Int(rounds) ?? 0) : (Int(minutes) ?? 0) * 60 + (Int(seconds) ?? 0)
+    }
+    private var range: ClosedRange<Int> { field.limits(in: workout) }
+    private var value: Int { min(range.upperBound, max(range.lowerBound, raw)) }
+    private func set(_ newValue: Int) {
+        let n = min(range.upperBound, max(range.lowerBound, newValue))
+        if field == .rounds { rounds = String(n) }
+        else { minutes = String(n / 60); seconds = String(format: "%02d", n % 60) }
     }
     var body: some View {
-        VStack {
-            Text("Countdown").font(.title2.bold())
-            HStack {
-                Picker("Minutes", selection: $minutes) { ForEach(0...1440, id: \.self) { Text("\($0) min") } }
-                Picker("Seconds", selection: $remainder) { ForEach(0...59, id: \.self) { Text("\($0) sec") } }
-            }.pickerStyle(.wheel)
-            Action(title: "Set time", icon: "checkmark") {
-                var w = Workout.preset(.basic); w.work = minutes * 60 + remainder
-                store.change(w); dismiss()
-            }.disabled(minutes * 60 + remainder == 0 || minutes * 60 + remainder > 86400)
-        }.padding()
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    if field == .rounds {
+                        numeric("Rounds", text: $rounds, entry: .rounds, limit: 2)
+                        HStack { preset("−1") { set(value - 1) }; preset("+1") { set(value + 1) } }
+                    } else {
+                        HStack(alignment: .bottom, spacing: 10) {
+                            numeric("Minutes", text: $minutes, entry: .minutes, limit: 4)
+                            Text(":").font(.largeTitle.bold()).padding(.bottom, 13)
+                            numeric("Seconds", text: $seconds, entry: .seconds, limit: 3)
+                        }
+                        Text(clockText(Double(value))).font(.headline).foregroundStyle(.secondary).monospacedDigit()
+                        HStack(spacing: 8) {
+                            ForEach([15, 30, 45, 60], id: \.self) { n in
+                                preset("\(n)s") { set(n) }
+                            }
+                        }
+                        HStack(spacing: 8) {
+                            preset("−15s") { set(value - 15) }
+                            preset("+15s") { set(value + 15) }
+                        }
+                    }
+                    Action(title: field == .rounds ? "Set rounds" : "Set time", icon: "checkmark") {
+                        apply(value); dismiss()
+                    }
+                    .disabled(raw < range.lowerBound || raw > range.upperBound)
+                }.padding(20)
+            }.background(Color.canvas)
+                .navigationTitle(field.label)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer(); Button("Done") { focus = nil }
+                    }
+                }
+                .onAppear { focus = field == .rounds ? .rounds : .seconds }
+        }.presentationDetents([.large])
+    }
+
+    private func numeric(_ title: String, text: Binding<String>, entry: Entry, limit: Int) -> some View {
+        VStack(spacing: 6) {
+            Text(title).font(.subheadline.bold()).foregroundStyle(.secondary)
+            TextField("0", text: text)
+                .keyboardType(.numberPad).focused($focus, equals: entry)
+                .font(.system(size: 40, weight: .black, design: .rounded)).monospacedDigit()
+                .multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 75)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.brand.opacity(0.4)))
+                .onChange(of: text.wrappedValue) { _, new in
+                    let filtered = String(new.filter { "0123456789".contains($0) }.prefix(limit))
+                    if filtered != new { text.wrappedValue = filtered }
+                }
+                .accessibilityLabel(title)
+        }
+    }
+    private func preset(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: { action(); focus = nil }) {
+            Text(title).font(.headline.bold()).foregroundStyle(Color.brand)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.brand.opacity(0.4), lineWidth: 1.3))
+        }.buttonStyle(.plain)
     }
 }

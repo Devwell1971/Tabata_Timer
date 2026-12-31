@@ -13,12 +13,19 @@ struct Options: Codable {
     var sound = true, voice = false, haptics = true, countdown = true, awake = true
     var alerts = false, live = true
     var tone: Tone = .horn
+    // Optional for decoding existing v1.0 settings.
+    var cueVolume: Double? = nil
+    var soundLevel: Float { Float(min(1, max(0, cueVolume ?? 0.65))) }
+    var speechLevel: Float { min(1, soundLevel * 1.6) }
 }
 
 @MainActor
-final class Cues {
+final class Cues: NSObject, AVAudioPlayerDelegate {
     private var player: AVAudioPlayer?
     private var speaker: AVSpeechSynthesizer?
+    private var pendingSpeech: (String, Float)?
+    private var speechTask: Task<Void, Never>?
+    private var generation = 0
     private var activity: Activity<WorkoutAttributes>?
     private lazy var centre = UNUserNotificationCenter.current()
     private var alertTask: Task<Void, Never>?
@@ -33,32 +40,89 @@ final class Cues {
         } catch { report?("Unable to activate workout audio. Check your audio output.") }
     }
 
-    func play(_ tone: Tone) {
+    private func cancelPending() {
+        generation += 1
+        speechTask?.cancel(); speechTask = nil; pendingSpeech = nil
+        player?.stop(); player = nil
+        speaker?.stopSpeaking(at: .immediate)
+    }
+
+    @discardableResult
+    private func startSound(_ tone: Tone, volume: Float) -> Bool {
+        guard volume > 0 else { return false }
         guard let url = Bundle.main.url(forResource: tone.file, withExtension: nil) else {
-            report?("Sound file unavailable."); return
+            report?("Sound file unavailable."); return false
         }
         do {
-            player = try AVAudioPlayer(contentsOf: url)
-            player?.play()
-        } catch { report?("Unable to play this sound.") }
+            let next = try AVAudioPlayer(contentsOf: url)
+            next.delegate = self; next.volume = volume
+            player = next
+            return next.play()
+        } catch { report?("Unable to play this sound."); return false }
+    }
+
+    func play(_ tone: Tone, volume: Float = 0.65) {
+        cancelPending()
+        _ = startSound(tone, volume: volume)
+    }
+    func tick(options: Options) {
+        // Very short phases never interrupt the transition horn or the words.
+        guard player?.isPlaying != true, speaker?.isSpeaking != true,
+              pendingSpeech == nil, speechTask == nil else { return }
+        _ = startSound(.beep, volume: options.soundLevel)
+    }
+    private func speak(_ label: String, volume: Float) {
+        guard volume > 0 else { return }
+        let voice = speaker ?? AVSpeechSynthesizer()
+        speaker = voice
+        voice.stopSpeaking(at: .immediate)
+        let words = AVSpeechUtterance(string: label)
+        words.voice = AVSpeechSynthesisVoice(language: "en-GB")
+        words.volume = volume
+        words.rate = AVSpeechUtteranceDefaultSpeechRate * 1.08
+        words.pitchMultiplier = 1.05
+        voice.speak(words)
     }
     func cue(_ label: String, options: Options) {
         if options.haptics { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
-        guard options.sound else { return }
-        play(options.tone)
-        if options.voice {
-            let voice = speaker ?? AVSpeechSynthesizer()
-            speaker = voice
-            voice.stopSpeaking(at: .immediate)
-            let words = AVSpeechUtterance(string: label)
-            words.voice = AVSpeechSynthesisVoice(language: "en-GB")
-            words.preUtteranceDelay = options.tone == .horn ? 0.8 : 0.25
-            voice.speak(words)
+        cancelPending()
+        if options.voice && options.speechLevel > 0 { pendingSpeech = (label, options.speechLevel) }
+        if !options.sound || !startSound(options.tone, volume: options.soundLevel) {
+            if let pending = pendingSpeech { pendingSpeech = nil; speak(pending.0, volume: pending.1) }
+        }
+    }
+
+    func testVoice(options: Options) {
+        activate()
+        var test = options
+        test.sound = true; test.voice = true; test.haptics = false
+        cue("Warm up. Work. Rest. Set break. Cool down. Workout complete. Great job!", options: test)
+    }
+
+    // The delegate fires once the actual cue finishes, regardless of selected sound length.
+    // Marshal back to the main actor and ignore callbacks from replaced/stopped players.
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        let identifier = ObjectIdentifier(player)
+        Task { @MainActor [weak self] in
+            self?.soundFinished(identifier, successful: flag)
+        }
+    }
+    private func soundFinished(_ identifier: ObjectIdentifier, successful: Bool) {
+        guard let player, ObjectIdentifier(player) == identifier else { return }
+        self.player = nil
+        guard let pending = pendingSpeech else { return }
+        pendingSpeech = nil
+        let token = generation
+        let latency = max(0.06, min(0.5, AVAudioSession.sharedInstance().outputLatency + 0.04))
+        speechTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(latency * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.generation == token else { return }
+            self.speechTask = nil
+            self.speak(pending.0, volume: pending.1)
         }
     }
     func stop() {
-        player?.stop()
-        speaker?.stopSpeaking(at: .immediate)
+        cancelPending()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
