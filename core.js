@@ -8,7 +8,7 @@ export const BUILT_INS = [
   {id:"run-walk", name:"Run / Walk", type:"runwalk", category:"Cardio", work:120, rest:60, rounds:8, sets:1, setRest:0, warmup:180, cooldown:180, exercises:["Run","Walk"]},
   {id:"amrap-12", name:"12-Minute AMRAP", type:"amrap", category:"Strength", work:720, rest:0, rounds:1, sets:1, setRest:0, warmup:0, cooldown:0, exercises:["Squats","Push-ups","Sit-ups"]}
 ];
-export const DEFAULT_SETTINGS={theme:"light",sound:true,soundTheme:"camp",volume:65,voice:false,haptics:true,keepAwake:true,largeType:false,countdown:true};
+export const DEFAULT_SETTINGS={theme:"light",sound:true,soundTheme:"camp",volume:65,voice:true,haptics:true,keepAwake:true,largeType:false,countdown:true};
 export const n=(value,min,max,fallback)=>{const raw=String(value??"").trim();if(!raw)return fallback;const x=Number(raw);return Number.isFinite(x)?Math.max(min,Math.min(max,Math.round(x))):fallback};
 export function normalizeWorkout(x={}){
   const work=n(x.work,1,3600,20),rest=n(x.rest,0,3600,10);

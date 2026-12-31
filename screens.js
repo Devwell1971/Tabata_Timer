@@ -8,7 +8,35 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const attrs=(name,val)=>"data-"+name+"='"+esc(val)+"'";
 const pill=(label,color="peach")=>"<span class='chip "+color+"'>"+icon(label)+"</span>";
 const presets=BUILT_INS.map(x=>normalizeWorkout(x));
-const defaults={settings:{...DEFAULT_SETTINGS},custom:[],favorites:["tabata-classic","hiit-burner"],history:[]};
+const QUICK_TYPES={basic:"Basic",stopwatch:"Stopwatch",tabata:"Tabata",hiit:"HIIT",emom:"EMOM",custom:"Custom",circuit:"Circuit",runwalk:"Run / walk",amrap:"AMRAP"};
+const QUICK_PRESETS={tabata:"tabata-classic",hiit:"hiit-burner",emom:"emom-strength",circuit:"full-body-circuit",runwalk:"run-walk",amrap:"amrap-12"};
+function newId(){return "my-"+Date.now()+"-"+Math.random().toString(36).slice(2,10)}
+function quickWorkout(type){return normalizeWorkout(presets.find(w=>w.id===QUICK_PRESETS[type])||{name:"Custom intervals",type:"custom",work:40,rest:20,rounds:8,sets:1});}
+function normalizedQuick(x){
+ if(!x||typeof x.id!=="string"||x.id.length>=100)return null;
+ const type=Object.hasOwn(QUICK_TYPES,x.type)?x.type:"basic";
+ const name=String(x.name||"").trim().slice(0,60);
+ if(type==="basic"){
+   if(!Number.isFinite(Number(x.seconds)))return null;
+   const seconds=n(x.seconds,1,36059,60);return {id:x.id,type,name:name||formatTime(seconds),seconds};
+ }
+ if(type==="stopwatch")return {id:x.id,type,name:name||"Stopwatch"};
+ if(!x.workout||typeof x.workout!=="object")return null;
+ const workout=normalizeWorkout({...x.workout,id:x.id,name:name||x.workout.name||QUICK_TYPES[type],type});
+ return {id:x.id,type,name:workout.name,workout};
+}
+const defaultTimes=[
+ {id:"quick-30",type:"basic",name:"30 seconds",seconds:30},
+ {id:"quick-tabata",type:"tabata",name:"Tabata Classic",workout:quickWorkout("tabata")},
+ {id:"quick-hiit",type:"hiit",name:"HIIT Burner",workout:quickWorkout("hiit")}
+].map(normalizedQuick);
+function normalizeTimes(value){
+ if(!Array.isArray(value))return structuredClone(defaultTimes);
+ const seen=new Set(),out=[];
+ for(const raw of value){const qt=normalizedQuick(raw);if(qt&&!seen.has(qt.id)){seen.add(qt.id);out.push(qt)}}
+ return out;
+}
+const defaults={settings:{...DEFAULT_SETTINGS},quickTimes:defaultTimes,custom:[],favorites:["tabata-classic","hiit-burner"],history:[]};
 function load(){
  try{
   const value=JSON.parse(localStorage.getItem(STORE)||"null");
@@ -18,11 +46,12 @@ function load(){
   settings.volume=n(settings.volume,0,100,65);
   if(!["light","dark","system"].includes(settings.theme))settings.theme="light";
   if(!["camp","beep","chime"].includes(settings.soundTheme))settings.soundTheme="camp";
-  const custom=Array.isArray(value.custom)?value.custom.slice(0,100).map(normalizeWorkout).filter(x=>x.id!=="custom"):[];
+  const custom=Array.isArray(value.custom)?value.custom.map(normalizeWorkout).filter(x=>x.id!=="custom"):[];
   const history=Array.isArray(value.history)?value.history.slice(0,500).filter(x=>x&&typeof x.name==="string"&&Number.isFinite(Number(x.duration))&&Number(x.duration)>=0&&Number(x.duration)<=86400).map(x=>({id:String(x.id||""),name:x.name.slice(0,65),duration:Number(x.duration),endedAt:String(x.endedAt||""),completed:x.completed!==false,type:String(x.type||"custom")})):[];
-  return {settings,custom,favorites:Array.isArray(value.favorites)?value.favorites.filter(x=>typeof x==="string").slice(0,150):[],history};
+  return {settings,quickTimes:normalizeTimes(value.quickTimes),custom,favorites:Array.isArray(value.favorites)?value.favorites.filter(x=>typeof x==="string"):[],history};
  }catch{return structuredClone(defaults)}
 }
+function routeState(...args){try{history.replaceState(...args)}catch{}}
 const data=load();
 const state={view:"home",libraryFilter:"all",selected:normalizeWorkout(presets[0]),basicDuration:300,basicDirection:"down",builder:null,builderEditId:null,toastTimer:0,focus:false,mini:false,tab:"",imported:null};
 let session=null,clockInterval=null,audioCtx=null,wakeLock=null,unlockTimer=0;
@@ -38,7 +67,7 @@ function applyTheme(){const dark=data.settings.theme==="dark"||(data.settings.th
  switcher.innerHTML=icon(dark?"sun":"moon");
  switcher.setAttribute("aria-label",dark?"Use light mode":"Use dark mode");
 }
-function nav(view){if(!titleFor[view])view="home";if(view!=="coach"&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});state.view=view;state.focus=false;closeDialog();history.replaceState(null,"","#"+view);render();window.scrollTo({top:0,behavior:"auto"})}
+function nav(view){if(!titleFor[view])view="home";if(view!=="coach"&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});state.view=view;state.focus=false;closeDialog();routeState(null,"","#"+view);render();window.scrollTo({top:0,behavior:"auto"})}
 function header(eyebrow,title,subtitle,right=""){return "<div class='heading-row'><div><p class='eyebrow'>"+esc(eyebrow)+"</p><h1>"+esc(title)+"</h1>"+(subtitle?"<p class='lead'>"+esc(subtitle)+"</p>":"")+"</div>"+right+"</div>"}
 function section(title,action="",actionName=""){return "<div class='section-title'><h2>"+esc(title)+"</h2>"+(action?"<button class='link' data-action='"+esc(actionName)+"'>"+esc(action)+" →</button>":"")+"</div>"}
 function tile(title,subtitle,color,ic,action,id="",wide=false){return "<button class='quick-card "+color+(wide?" wide":"")+"' data-action='"+action+"' "+(id?attrs("id",id):"")+"><span class='quick-icon "+color+"'>"+icon(ic)+"</span><span><strong>"+esc(title)+"</strong><small style='display:block'>"+esc(subtitle)+"</small></span>"+icon("chevron","arrow")+"</button>"}
@@ -50,12 +79,28 @@ function shortWork(w){return formatTime(w.work)+" work · "+formatTime(w.rest)+"
 function latest(){return data.history.slice(0,3)}
 function colorFor(type){return type==="hiit"?"peach":type==="tabata"?"red":type==="emom"?"blue":type==="circuit"?"purple":type==="runwalk"?"green":"peach"}
 function iconFor(type){return type==="hiit"?"bolt":type==="tabata"?"layers":type==="emom"?"list":type==="runwalk"?"activity":type==="circuit"?"activity":type==="basic"?"clock":"settings"}
+function quickTimeCard(t){
+ const isInterval=!!t.workout;
+ const total=isInterval?compileWorkout(t.workout).total:t.seconds;
+ const clock=t.type==="stopwatch"?"00:00":formatClock(total);
+ const type=QUICK_TYPES[t.type]||"Basic";
+ const detail=isInterval?`${formatTime(t.workout.work)} / ${formatTime(t.workout.rest)} · ${t.workout.rounds}r${t.workout.sets>1?" × "+t.workout.sets:""}`:t.type==="stopwatch"?"Count up":"Countdown";
+ const color=t.type==="tabata"?"red":t.type==="hiit"?"peach":t.type==="emom"?"blue":t.type==="runwalk"?"green":"purple";
+ return `<article class="saved-time typed-time ${color}"><button class="saved-time-main" data-action="choose-time" data-id="${esc(t.id)}" aria-label="Load ${esc(t.name)}"><span class="quick-type">${esc(type)}</span><b data-long="${clock.length>5}">${clock}</b><small class="quick-name">${esc(t.name)}</small><span class="quick-detail">${esc(detail)}</span></button><button class="saved-time-edit" data-action="edit-time" data-id="${esc(t.id)}" aria-label="Edit ${esc(t.name)}">${icon("pencil")}</button></article>`;
+}
+function quickTimesUI(all=false){
+ const items=all?data.quickTimes:data.quickTimes.slice(0,3);
+ return `<section class="saved-times"><div class="section-title"><h2>My quick times</h2><button class="link" data-action="add-time">${icon("plus")} Add time</button></div>
+ <div class="saved-time-grid">${items.map(quickTimeCard).join("")}
+ ${!items.length?`<button class="saved-time empty-time" data-action="add-time">${icon("plus")} Save your first time</button>`:""}</div>
+ ${!all?`<button class="link all-times-link" data-action="all-times">All saved times (${data.quickTimes.length}) ${icon("chevron")}</button>`:""}</section>`;
+}
 function renderHome(){
  const s=computeStats(data.history);
  let latestRows=latest().map(x=>"<button class='recent-workout' data-action='history-detail' "+attrs("id",x.id)+">"+pill(iconFor(x.type),colorFor(x.type))+"<span><strong>"+esc(x.name)+"</strong><small>"+new Date(x.endedAt).toLocaleDateString()+" · "+formatTime(x.duration)+"</small></span>"+icon("chevron","end-arrow")+"</button>").join("");
  if(!latestRows)latestRows="<div class='empty-state' style='padding:25px'><p>Your completed sessions will appear here.</p></div>";
  return `<div class="home-grid"><div class="home-left">
- <section class="hero"><h2>Ready<br>to train?</h2></section>
+ ${quickTimesUI()}
  <section><div class="section-title"><h2>Quick start</h2><button class="link" data-nav="timers">All timers ${icon("chevron")}</button></div>
  <div class="quick-grid">
  ${tile("Basic Timer","Countdown or stopwatch","purple","clock","basic")}
@@ -70,6 +115,103 @@ function renderHome(){
  <section class="card fast"><div class="workout-head">${pill("layers","red")}<div><h3>Tabata Classic</h3><small>20s work · 10s rest · 8 rounds</small></div></div>
  <button class="btn btn-primary" data-action="quick-tabata">${icon("play")} Start Tabata</button></section>
  <section class="card"><h3>Recent activity</h3>${latestRows}</section></div></div>`;
+}
+let timeEdit=null;
+function manualTimeFields(value){return `<div class="time-numeric"><label>Minutes<input id="time-minutes" class="input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" value="${Math.floor(value/60)}"></label><span>:</span><label>Seconds<input id="time-seconds" class="input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" value="${String(value%60).padStart(2,"0")}"></label></div>
+ <p class="time-preview" id="time-preview">${formatClock(value)}</p>
+ <div class="time-preset-grid">${[15,30,45,60].map(v=>`<button type="button" class="time-preset" data-action="time-choice" data-id="${v}">${v}s</button>`).join("")}</div>
+ <div class="time-adjust-grid"><button type="button" class="time-preset" data-action="time-step" data-id="-15">−15s</button><button type="button" class="time-preset" data-action="time-step" data-id="15">+15s</button></div>`;}
+function openTimeEditor(kind,id=""){
+ if(session){toast("Reset your current timer before editing.");return}
+ const value=kind==="basic"?state.basicDuration:state.selected[kind];
+ const min=kind==="rest"?0:1,max=kind==="basic"?36059:3600;
+ timeEdit={kind,id,min,max};
+ dialog(kind==="basic"?"Set time":kind==="work"?"Set work time":"Set rest time",
+ `<form id="time-edit-form" class="time-editor">${manualTimeFields(value)}<button type="submit" class="btn btn-primary time-save">Set time</button></form>`);
+ const field=$("#time-seconds");field.focus();field.select();
+}
+function quickIntervalFields(w){
+ return `<div class="form-grid quick-interval-fields">
+ ${numberField("Work","quick-work",w.work,1,3600,"seconds")}${numberField("Rest","quick-rest",w.rest,0,3600,"seconds")}
+ ${numberField("Rounds","quick-rounds",w.rounds,1,99,"per set")}${numberField("Sets","quick-sets",w.sets,1,20,"total")}
+ </div><div class="quick-total"><span>Total duration</span><strong id="quick-total">${formatTime(compileWorkout(w).total)}</strong></div>
+ <details class="quick-advanced"><summary>Advanced settings</summary><div class="form-grid">
+ ${numberField("Warm-up","quick-warmup",w.warmup,0,3600,"seconds")}${numberField("Cool-down","quick-cooldown",w.cooldown,0,3600,"seconds")}${numberField("Set break","quick-setRest",w.setRest,0,3600,"seconds")}
+ </div><label class="quick-final"><input type="checkbox" id="quick-finalRest" ${w.finalRest?"checked":""}> Include rest after final round</label>
+ <label class="field" for="quick-exercises">Exercise names (one per line)<textarea id="quick-exercises" class="textarea" rows="3" maxlength="2500">${esc(w.exercises.join("\n"))}</textarea></label></details>`;
+}
+function quickFields(type,value){
+ if(type==="basic")return manualTimeFields(value?.seconds??60);
+ if(type==="stopwatch")return '<p class="muted-note">Counts up from zero. No countdown duration required.</p>';
+ return quickIntervalFields(value?.workout||quickWorkout(type));
+}
+function openQuickEditor(id="",prefill=null){
+ const saved=data.quickTimes.find(x=>x.id===id);
+ const value=saved||prefill||{type:"basic",name:"",seconds:60};
+ const type=value.type||"basic";
+ timeEdit={kind:"saved",id,min:1,max:36059,type,drafts:{[type]:structuredClone(value)}};
+ dialog(saved?"Edit quick time":"Add a quick time",
+ `<form id="time-edit-form" class="time-editor quick-editor">
+ <label class="time-name-label" for="quick-type">Timer type</label><select class="select" id="quick-type">${Object.entries(QUICK_TYPES).map(([key,label])=>choice(key,label,type)).join("")}</select>
+ <label class="time-name-label" for="time-name">Name (optional)</label><input class="input" id="time-name" maxlength="60" value="${esc(value.name||"")}" placeholder="e.g. Morning Tabata">
+ <div id="quick-fields" class="quick-fields">${quickFields(type,value)}</div>
+ <button type="submit" class="btn btn-primary time-save">Save time</button>
+ ${saved?`<button type="button" class="link delete-time" data-action="delete-time" data-id="${esc(id)}">${icon("trash")} Delete saved time</button>`:""}
+ </form>`);
+}
+function quickDraft(type){
+ if(type==="basic")return {seconds:timeValue()};
+ if(type==="stopwatch")return {};
+ const old=timeEdit.drafts[type]?.workout||quickWorkout(type),read=(key)=>$("#quick-"+key)?.value;
+ return {workout:normalizeWorkout({...old,type,work:read("work"),rest:read("rest"),rounds:read("rounds"),sets:read("sets"),warmup:read("warmup"),cooldown:read("cooldown"),setRest:read("setRest"),finalRest:$("#quick-finalRest").checked,exercises:$("#quick-exercises").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)})};
+}
+function changeQuickType(type){
+ if(timeEdit?.kind!=="saved"||!Object.hasOwn(QUICK_TYPES,type))return;
+ timeEdit.drafts[timeEdit.type]=quickDraft(timeEdit.type);timeEdit.type=type;
+ $("#quick-fields").innerHTML=quickFields(type,timeEdit.drafts[type]);
+}
+function updateQuickTotal(){
+ if(timeEdit?.kind!=="saved"||!$("#quick-total"))return;
+ $("#quick-total").textContent=formatTime(compileWorkout(quickDraft(timeEdit.type).workout).total);
+}
+function timeValue(){
+ if(!timeEdit)return 1;
+ const m=Number($("#time-minutes")?.value||0),sec=Number($("#time-seconds")?.value||0);
+ return n(m*60+sec,timeEdit.min,timeEdit.max,timeEdit.min);
+}
+function showTimeValue(value){
+ if(!$("#time-minutes"))return;
+ value=n(value,timeEdit.min,timeEdit.max,timeEdit.min);
+ $("#time-minutes").value=Math.floor(value/60);$("#time-seconds").value=String(value%60).padStart(2,"0");
+ $("#time-preview").textContent=formatClock(value);
+}
+function saveTimeEditor(){
+ if(!timeEdit)return;
+ const {kind,id}=timeEdit;
+ if(kind==="saved"){
+   const type=timeEdit.type,draft=quickDraft(type),entered=String($("#time-name")?.value||"").trim().slice(0,60);
+   const name=entered||(type==="basic"?formatTime(draft.seconds):QUICK_TYPES[type]);
+   const saved=normalizedQuick({id:id||newId(),name,type,...draft});
+   if(!saved)return;
+   if(id)data.quickTimes=data.quickTimes.map(x=>x.id===id?saved:x);else data.quickTimes.unshift(saved);
+   persist();
+ }else if(!session){
+   const v=timeValue();if(kind==="basic")state.basicDuration=v;
+   else state.selected=normalizeWorkout({...state.selected,[kind]:v});
+ }
+ closeDialog();render();
+ if(kind==="saved")toast("Quick time saved.");
+}
+function openAllTimes(){
+ dialog("All saved times",quickTimesUI(true));
+}
+function openRoundsEditor(){
+ if(session)return;
+ dialog("Set rounds",`<form id="rounds-edit-form" class="time-editor"><label class="time-name-label" for="rounds-value">Rounds per set</label><input class="input rounds-input" id="rounds-value" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" value="${state.selected.rounds}"><div class="time-adjust-grid"><button type="button" class="time-preset" data-action="round-step" data-id="-1">−1</button><button type="button" class="time-preset" data-action="round-step" data-id="1">+1</button></div><button class="btn btn-primary time-save" type="submit">Set rounds</button></form>`);
+ $("#rounds-value").focus();$("#rounds-value").select();
+}
+function intervalBoxes(w){
+ return `<div class="interval-boxes" aria-label="Interval settings">${[["work","Work",formatClock(w.work)],["rest","Rest",formatClock(w.rest)],["rounds","Rounds",w.rounds]].map(([key,label,value])=>`<button type="button" class="interval-box ${key}" data-action="edit-interval" data-id="${key}" ${session?"disabled":""}><small>${label}</small><b>${value}</b>${!session?icon("pencil"):""}</button>`).join("")}</div>`;
 }
 function renderTabs(){
  return "<div class='pilltabs' role='group' aria-label='Timer type'>"+
@@ -98,17 +240,20 @@ function timerUI(){
  const primary=!session?"start":snap.done?"restart":session.running?"pause":"resume";
  const current=snap?.done||phase==="cooldown"?w.rounds:seg?.round||0;
  const dots=Array.from({length:Math.min(w.rounds,20)},(_,i)=>`<span class="${i<Math.ceil(current*Math.min(20,w.rounds)/w.rounds)?"filled":""}"></span>`).join("");
+ const editable=!session&&(!basic||!up);
  const phaseName={warmup:"Warm up",cooldown:"Cool down",setrest:"Set break",done:"Complete"}[phase]||phase;
  const exercise=!session&&seg?.kind==="warmup"?"Warm up":seg&&["work","rest"].includes(phase)&&seg.label.toLowerCase()!==phase?seg.label:"";
  return `<div class="timer-surface ${phase}" data-kind="${basic?"basic":"interval"}" id="timer-surface">
  ${basic?`<div class="pilltabs direction">${["down","up"].map(v=>`<button data-action="basic-direction" data-id="${v}" class="${state.basicDirection===v?"active":""}">Count ${v}</button>`).join("")}</div>`:
  `<div class="timer-subtitle" id="timer-round">${esc(snap?.round||(w.warmup?"Get ready":`Round 1 of ${w.rounds}`))}</div>
  <div class="round-dots" id="progress-dots" aria-hidden="true">${dots}</div>`}
+ ${!basic?intervalBoxes(w):""}
  <div class="timer-ring">${svgRing()}<div class="timer-ring-content">
  <div id="timer-title">${esc(exercise)}</div>
  <div class="timer-count" id="timer-digits" data-long="${value>5999}">${formatClock(value)}</div>
- <div class="phase-label" id="timer-phase">${phaseName.toUpperCase()}</div></div></div>
- ${basic?(!session&&!up?`<div class="adjust">${[-60,60,300].map(v=>`<button data-action="adjust" data-id="${v}">${v>0?"+":"−"}${Math.abs(v/60)} min</button>`).join("")}</div>`:""):
+ <div class="phase-label" id="timer-phase">${phaseName.toUpperCase()}</div></div>
+ ${editable?`<button class="ring-edit-overlay" data-action="edit-circle" aria-label="${basic?"Edit countdown time":"Edit work time"}"><span>${icon("pencil")} Tap to edit</span></button>`:""}</div>
+ ${basic?(!session&&!up?`<div class="adjust"><button data-action="adjust" data-id="-15">−15s</button><button class="set-time-main" data-action="setup">${icon("pencil")} Set time</button><button data-action="adjust" data-id="15">+15s</button></div>`:""):
  `<div class="timer-next ${next?.kind||""}"><span>${next?`Next: ${esc(next.label)}`:snap?.done?"Workout complete":"Final interval"}</span><b id="timer-next">${next?formatClock(next.seconds):""}</b></div>`}
  <button class="btn btn-primary" id="timer-primary" data-action="${primary}">${icon(primary==="pause"?"pause":"play")} ${{start:"Start",pause:"Pause",resume:"Resume",restart:"Start again"}[primary]}</button>
  <div class="timer-controls">
@@ -118,13 +263,13 @@ function timerUI(){
  ${basic&&session?`<div class="lap-row"><span>${session.laps.length} laps</span>${up?'<button class="link" data-action="finish-basic">Finish &amp; save</button>':'<span>Elapsed <b id="elapsed"></b></span>'}</div>`:""}
  ${basic?toggle("sound","Sound","",data.settings.sound):""}
  <div class="tools">
- ${!session&&(!basic||!up)?`<button class="link" data-action="setup">${icon("sliders")} ${basic?"Set duration":"Edit intervals"}</button>`:""}${session?`<button class="link" data-action="focus-lock">${icon("lock")} Focus lock</button>`:""}
+ ${!session?`<button class="link" data-action="save-current-quick">${icon("plus")} Save quick time</button>`:""}${!session&&!basic?`<button class="link" data-action="setup">${icon("sliders")} Edit intervals</button>`:""}${session?`<button class="link" data-action="focus-lock">${icon("lock")} Focus lock</button>`:""}
  <button data-action="coach" class="link">${icon("expand")} Coach display</button></div>
  </div>`;
 }
 // Keep the selected setup when this tab reloads, without resuming an old session.
 function rememberSetup(){
- history.replaceState({tab:state.tab,selected:state.selected,basicDuration:state.basicDuration,basicDirection:state.basicDirection},"");
+ routeState({tab:state.tab,selected:state.selected,basicDuration:state.basicDuration,basicDirection:state.basicDirection},"");
 }
 function renderTimers(){
  rememberSetup();
@@ -134,19 +279,13 @@ function renderTimers(){
  const stats=compileWorkout(workout);
  const locked=!!session;
  const status=locked?(viewSnapshot()?.done?"Completed":session.running?"Running":"Paused"):"";
- const right=basic&&state.basicDirection==="up"?"":basic?[
- "<div class='card config-card'><div class='section-title'><h3>Countdown duration</h3><button class='link back-dial' data-action='dial'>Done</button></div>",
- "<div class='form-grid' style='margin-top:18px'>"+numberField("Minutes","basic-min",Math.floor(state.basicDuration/60),0,600,"minutes")+numberField("Seconds","basic-sec",state.basicDuration%60,0,59,"seconds")+"</div>",
- "</div>"
- ].join(""):[
+ const right=basic&&state.basicDirection==="up"?"":basic?(!locked?quickTimesUI():""):[
+ 
  "<div class='card config-card'><div class='section-title'><h3>Workout setup</h3>"+(locked?"<span class='muted-note'>"+status+"</span>":"<button class='link' data-action='builder-from-selected'>Advanced →</button>")+"</div>",
- "<div class='field'><label for='chosen-workout'>Preset</label><select class='select' id='chosen-workout' "+(locked?"disabled":"")+">"+allWorkouts().map(x=>choice(x.id,x.name,x.id===workout.id)).join("")+"</select></div>",
+ "<div class='field'><label for='chosen-workout'>Preset</label><select class='select' id='chosen-workout' "+(locked?"disabled":"")+">"+(!allWorkouts().some(x=>x.id===workout.id)?choice(workout.id,workout.name,true):"")+allWorkouts().map(x=>choice(x.id,x.name,x.id===workout.id)).join("")+"</select></div>",
  "<div class='form-grid' style='margin-top:17px'>",
- numberField("Work","cfg-work",workout.work,1,3600,"seconds"),
- numberField("Rest","cfg-rest",workout.rest,0,3600,"seconds"),
- numberField("Rounds","cfg-rounds",workout.rounds,1,99,"per set"),
  numberField("Sets","cfg-sets",workout.sets,1,20,"total"),
- "</div><label class='switch-row'><span><strong>Rest after final round</strong><p>Include a rest after the last work interval.</p></span><span class='switch'><input id='cfg-finalrest' type='checkbox' "+(workout.finalRest?"checked":"")+" "+(locked?"disabled":"")+"><span></span></span></label><div class='label-divider'></div><div class='switch-row'><strong>Total duration</strong><strong id='config-total'>"+formatTime(stats.total)+"</strong></div><p class='muted-note'>Use Advanced to set a warm-up, cooldown, set breaks and exercise names.</p>"+(!locked?"<button class='btn btn-secondary back-dial' data-action='dial'>Back to timer</button>":"")+"</div>"
+ "</div><label class='switch-row'><span><strong>Rest after final round</strong><p>Include a rest after the last work interval.</p></span><span class='switch'><input id='cfg-finalrest' type='checkbox' "+(workout.finalRest?"checked":"")+" "+(locked?"disabled":"")+"><span></span></span></label><div class='label-divider'></div><div class='switch-row'><strong>Total duration</strong><strong id='config-total'>"+formatTime(stats.total)+"</strong></div><p class='muted-note'>Use Advanced to set a warm-up, cooldown, set breaks and exercise names.</p>"+(!locked?"<button class='btn btn-secondary wide-btn simple-name' data-action='builder-from-selected'>"+icon("plus")+" Save / edit custom workout</button><button class='btn btn-secondary back-dial' data-action='dial'>Back to timer</button>":"")+"</div>"
  ].join("");
  const right2="<div class='card config-card'><h3>Audio & focus</h3>"+
  (basic?"":toggle("sound","Interval sounds","Camp horn, chimes or beeps",data.settings.sound))+
@@ -174,7 +313,7 @@ function renderWorkoutCard(w){
 function renderWorkouts(){
  const filter=state.libraryFilter;
  const list=allWorkouts().filter(w=>filter==="favorites"?isFavorite(w.id):filter==="mine"?data.custom.some(x=>x.id===w.id):true);
- return header("YOUR WORKOUT LIBRARY","Workouts & presets","Start with a proven format, or create something entirely yours.",
+ return quickTimesUI()+header("YOUR WORKOUT LIBRARY","Workouts & presets","Start with a proven format, or create something entirely yours.",
  "<button class='btn btn-primary' data-action='new-workout'>"+icon("plus")+" New workout</button>")+
  "<div class='library-toolbar'><div class='pilltabs'>"+["all","favorites","mine"].map(x=>"<button data-action='library-filter' "+attrs("id",x)+" class='"+(filter===x?"active":"")+"'>"+({all:"All workouts",favorites:"Favorites",mine:"My workouts"}[x])+"</button>").join("")+"</div><span class='muted-note'>"+list.length+" workouts</span></div>"+
  (list.length?"<div class='library-grid'>"+list.map(renderWorkoutCard).join("")+"</div>":"<div class='card empty-state'>"+pill("layers","peach")+"<h3>Nothing here yet</h3><p>Save or favourite a workout to see it here.</p><button class='btn btn-primary' data-action='new-workout'>Create workout</button></div>");
@@ -232,7 +371,7 @@ function renderSettings(){
  toggle("sound","Sounds enabled","Play cues when an interval changes",settings.sound)+
  "<div class='setting-row'><div><strong>Sound style</strong><small>Choose your interval cue</small></div><select class='select' data-setting='soundTheme'>"+choice("camp","Happy camp horn",settings.soundTheme)+choice("beep","Clean beeps",settings.soundTheme)+choice("chime","Soft chimes",settings.soundTheme)+"</select></div>"+
  "<div class='setting-row'><div><strong>Audio volume</strong><small>"+settings.volume+"% of app cue volume</small></div><input class='slider' type='range' min='0' max='100' data-setting='volume' value='"+settings.volume+"' aria-label='Audio volume'></div>"+
- toggle("voice","Voice announcements","Speak work, rest and finish",settings.voice)+
+ toggle("voice","Voice announcements","Louder voice after the timer cue",settings.voice)+ "<button class='btn btn-secondary' data-action='test-voice' style='margin:6px 0 12px;width:100%'>"+icon("sound")+" Test voice coach</button>"+
  toggle("countdown","Final three-second count","Short beeps before every change",settings.countdown)+
  toggle("haptics","Haptic feedback","Vibrate on compatible devices",settings.haptics)+
  toggle("keepAwake","Keep screen awake","Prevent sleep where browser supports it",settings.keepAwake)+
@@ -240,7 +379,8 @@ function renderSettings(){
  "<div class='grid'><section class='card'><h3>Appearance</h3><div class='setting-row'><div><strong>Theme</strong><small>Choose a light or dark display</small></div><select class='select' data-setting='theme'>"+choice("light","Light",settings.theme)+choice("dark","Dark",settings.theme)+choice("system","Follow system",settings.theme)+"</select></div>"+
  toggle("largeType","Larger timer numerals","Improve readability during exercise",settings.largeType)+"</section>"+
  "<section class='card'><h3>Your data</h3><p class='muted-note'>This web app works without an account. Your workouts and history are stored in this browser.</p><div class='builder-actions'><button class='btn btn-secondary' data-action='export'>"+icon("download")+" Export backup</button><button class='btn btn-secondary' data-action='import'>"+icon("layers")+" Import backup</button></div><input id='import-file' type='file' accept='application/json,.json' hidden></section>"+
- "<section class='card about'><h3>Workout Timer Pro <em>by FlexiBeast</em></h3><details><summary>What’s new · 2.0</summary><p>New quick starts, a colour-coded interval dial, one-tap minute adjustments and a light or dark theme across every screen.</p></details><details><summary>Privacy &amp; cookie preferences</summary><p>Workouts, history and preferences stay in this browser. Shared links include the workout details you choose to send. GitHub Pages serves the site and may log requests, including IP addresses.</p><p>The timer uses local storage and caches the app for offline use. It sets no tracking or advertising cookies. You can clear site data in your browser. Export a backup first to keep your workouts.</p></details></section></div></div>";
+ "<section class='card discover'><h3>Discover FlexiBeast</h3><p class='muted-note'>Training, nutrition and progress tracking.</p><a class='btn btn-primary discover-link' href='https://www.flexibeast.co.uk' target='_blank' rel='noopener noreferrer'>Visit FlexiBeast "+icon("chevron")+"</a></section>"+
+ "<section class='card about'><h3>Workout Timer Pro <em>by FlexiBeast</em></h3><details open><summary>What’s new · 1.01</summary><p>Editable timer dial, saved quick times by timer type (including full interval-workout settings), 15-second controls, larger interval settings, automatic landscape display and louder voice announcements after the audible cue. Voice coaching is enabled by default for new users.</p></details><details><summary>Privacy &amp; cookie preferences</summary><p>Workouts, history and preferences stay in this browser. Shared links include the workout details you choose to send. The website works without an account. Hosting providers may process ordinary connection and security logs.</p><p>This web app uses local storage and an offline cache. It sets no tracking or advertising cookies, so there are no optional cookies to enable or disable. Your browser controls site data and cookie preferences. Export a backup before clearing site data.</p></details></section></div></div>";
 }
 function render(){
  document.documentElement.dataset.view=state.view;applyTheme();navActive();
@@ -250,13 +390,14 @@ function render(){
  renderMini();
  if(state.focus)renderFocus();
  if(session)updateTimerElements();
+ updateLandscape();
 }
 function dialog(title,body,footer=""){
  const root=$("#dialog-root");
  root.innerHTML="<div class='modal-backdrop' data-action='backdrop'><div class='modal' tabindex='-1' role='dialog' aria-modal='true' aria-labelledby='modal-title'><div class='modal-header'><h2 id='modal-title'>"+esc(title)+"</h2><button class='icon-btn' aria-label='Close dialog' data-action='close-dialog'>"+icon("close")+"</button></div>"+body+"<div class='modal-footer'>"+footer+"</div></div></div>";
  $(".modal").focus?.();
 }
-function closeDialog(){const root=$("#dialog-root");if(root)root.innerHTML=""}
+function closeDialog(){timeEdit=null;const root=$("#dialog-root");if(root)root.innerHTML=""}
 function confirmAction(title,text,confirm,action,id=""){
  dialog(title,"<p class='muted-note'>"+esc(text)+"</p>","<button class='btn btn-secondary' data-action='close-dialog'>Cancel</button><button class='btn btn-primary' data-action='"+action+"' "+(id?attrs("id",id):"")+">"+esc(confirm)+"</button>");
 }
@@ -272,61 +413,104 @@ function audio(){
   return audioCtx;
  }catch{return null}
 }
+// Track actual oscillator completion events, not an estimated cue length.
+const activeCueSounds=new Set();
+let coachGeneration=0;
+function cancelCoach(){
+ coachGeneration++;
+ try{window.speechSynthesis?.cancel()}catch{}
+ return coachGeneration;
+}
 function note(ctx,frequency,start,duration,volume,style="camp"){
- try{
-  const g=ctx.createGain(),osc=ctx.createOscillator(),osc2=ctx.createOscillator();
-  const filter=ctx.createBiquadFilter();
-  filter.type="lowpass";filter.frequency.value=style==="camp"?1450:2500;
-  osc.type=style==="camp"?"sawtooth":style==="beep"?"sine":"triangle";
-  osc2.type=style==="camp"?"triangle":"sine";
-  osc.frequency.setValueAtTime(frequency,start);
-  osc2.frequency.setValueAtTime(frequency*(style==="camp"?1.004:2),start);
-  g.gain.setValueAtTime(.0001,start);
-  g.gain.linearRampToValueAtTime(volume,start+.04);
-  g.gain.setValueAtTime(volume*.72,start+Math.max(.05,duration-.18));
-  g.gain.exponentialRampToValueAtTime(.0001,start+duration);
-  osc.connect(filter);osc2.connect(filter);filter.connect(g);g.connect(ctx.destination);
-  osc.start(start);osc2.start(start);
-  osc.stop(start+duration+.03);osc2.stop(start+duration+.03);
- }catch{}
+ return new Promise(resolve=>{
+  try{
+   const g=ctx.createGain(),osc=ctx.createOscillator(),osc2=ctx.createOscillator();
+   const filter=ctx.createBiquadFilter();
+   filter.type="lowpass";filter.frequency.value=style==="camp"?1450:2500;
+   osc.type=style==="camp"?"sawtooth":style==="beep"?"sine":"triangle";
+   osc2.type=style==="camp"?"triangle":"sine";
+   osc.frequency.setValueAtTime(frequency,start);
+   osc2.frequency.setValueAtTime(frequency*(style==="camp"?1.004:2),start);
+   g.gain.setValueAtTime(.0001,start);
+   g.gain.linearRampToValueAtTime(volume,start+.04);
+   g.gain.setValueAtTime(volume*.72,start+Math.max(.05,duration-.18));
+   g.gain.exponentialRampToValueAtTime(.0001,start+duration);
+   osc.connect(filter);osc2.connect(filter);filter.connect(g);g.connect(ctx.destination);
+   // Both oscillators stop at exactly the same scheduled time.
+   osc2.onended=()=>{try{g.disconnect();filter.disconnect()}catch{}resolve()};
+   osc.start(start);osc2.start(start);
+   osc.stop(start+duration+.03);osc2.stop(start+duration+.03);
+  }catch{resolve()}
+ });
 }
 function playSound(kind="work",force=false){
- if(!force&&!data.settings.sound)return;
- const ctx=audio();if(!ctx)return;
+ if(!force&&!data.settings.sound)return Promise.resolve();
+ // For exceptionally short intervals, do not mask the spoken coach with a countdown tick.
+ if(kind==="tick"&&window.speechSynthesis?.speaking)return Promise.resolve();
+ const ctx=audio();if(!ctx)return Promise.resolve();
  const t=ctx.currentTime+.04,style=data.settings.soundTheme,vol=data.settings.volume/100;
- if(vol<=0)return;
- if(kind==="tick"){note(ctx,770,t,.10,.13*vol,"beep");return}
- if(kind==="finish"){
-  note(ctx,392,t,.72,.17*vol,style);
-  note(ctx,493.88,t+.30,.80,.17*vol,style);
-  note(ctx,587.33,t+.65,1.35,.20*vol,style);
-  note(ctx,784,t+.65,1.35,.09*vol,style);
+ if(vol<=0)return Promise.resolve();
+ const notes=[],add=(...args)=>notes.push(note(ctx,...args));
+ if(kind==="tick"){add(770,t,.10,.13*vol,"beep")}
+ else if(kind==="finish"){
+  add(392,t,.72,.17*vol,style);
+  add(493.88,t+.30,.80,.17*vol,style);
+  add(587.33,t+.65,1.35,.20*vol,style);
+  add(784,t+.65,1.35,.09*vol,style);
  }else if(style==="camp"){
   const base=kind==="rest"||kind==="setrest"?349.23:392;
-  note(ctx,base,t,1.4,.19*vol,"camp");
-  note(ctx,base*1.25,t+.11,1.29,.12*vol,"camp");
-  note(ctx,base*1.5,t+.26,1.14,.075*vol,"camp");
+  add(base,t,1.4,.19*vol,"camp");
+  add(base*1.25,t+.11,1.29,.12*vol,"camp");
+  add(base*1.5,t+.26,1.14,.075*vol,"camp");
  }else if(style==="chime"){
-  note(ctx,kind==="rest"?523.25:783.99,t,.85,.15*vol,"chime");
-  note(ctx,kind==="rest"?659.26:987.77,t+.13,.7,.12*vol,"chime");
+  add(kind==="rest"?523.25:783.99,t,.85,.15*vol,"chime");
+  add(kind==="rest"?659.26:987.77,t+.13,.7,.12*vol,"chime");
  }else{
-  note(ctx,kind==="rest"?480:700,t,.27,.20*vol,"beep");
-  note(ctx,kind==="rest"?480:700,t+.33,.27,.20*vol,"beep");
+  add(kind==="rest"?480:700,t,.27,.20*vol,"beep");
+  add(kind==="rest"?480:700,t+.33,.27,.20*vol,"beep");
  }
+ // Oscillator completion precedes playback through the physical output buffer.
+ // Allow a small tail and the browser-reported device latency before speaking.
+ const latency=Number(ctx.baseLatency||0)+Number(ctx.outputLatency||0);
+ const tailMs=Math.max(60,Math.min(500,Math.ceil(latency*1000)+40));
+ const done=Promise.all(notes).then(()=>new Promise(resolve=>setTimeout(resolve,tailMs)));
+ activeCueSounds.add(done);done.then(()=>activeCueSounds.delete(done));
+ return done;
 }
-function announce(kind){
- if(!data.settings.voice||!("speechSynthesis" in window))return;
+function speakCoach(text,preview=false){
+ if(!("speechSynthesis" in window)||!("SpeechSynthesisUtterance" in window)){if(preview)toast("Voice coach is unavailable in this browser.");return}
  try{
-  window.speechSynthesis.cancel();
-  const spoken=kind==="finish"?"Workout complete. Great job!":kind==="rest"?"Rest":kind==="setrest"?"Set break":kind==="warmup"?"Warm up":kind==="cooldown"?"Cool down":"Work";
-  const utter=new SpeechSynthesisUtterance(spoken);utter.rate=1.08;utter.pitch=1.05;utter.volume=data.settings.volume/100;
-  window.speechSynthesis.speak(utter);
- }catch{}
+   window.speechSynthesis.cancel();
+   const utter=new SpeechSynthesisUtterance(text);utter.rate=1.08;utter.pitch=1.05;
+   // A 60% voice boost, capped at the device speech API's maximum.
+   utter.volume=Math.min(1,(data.settings.volume/100)*1.6);
+   if(preview)utter.onerror=()=>toast("Voice preview could not play. Try opening in Safari.");
+   window.speechSynthesis.speak(utter);
+ }catch{if(preview)toast("Voice preview could not play.")}
+}
+async function speakWhenQuiet(token,text,preview=false){
+ // Wait for every audible cue which is still playing, including a countdown beep
+ // that began while we were waiting. New transitions invalidate stale phrases.
+ while(activeCueSounds.size){
+  await Promise.all([...activeCueSounds]);
+  if(token!==coachGeneration)return;
+ }
+ if(token!==coachGeneration||(!preview&&!data.settings.voice))return;
+ speakCoach(text,preview);
+}
+function coachWords(kind){
+ return kind==="finish"?"Workout complete. Great job!":kind==="rest"?"Rest":kind==="setrest"?"Set break":kind==="warmup"?"Warm up":kind==="cooldown"?"Cool down":"Work";
 }
 function haptic(){if(data.settings.haptics&&navigator.vibrate)try{navigator.vibrate([90,45,90])}catch{}}
 function cue(kind,force=false){
+ const token=cancelCoach();
  playSound(kind,force);
- if(!force){haptic();announce(kind)}
+ if(!force){haptic();if(data.settings.voice)speakWhenQuiet(token,coachWords(kind))}
+}
+function previewVoice(){
+ const token=cancelCoach();
+ playSound("work",true);
+ speakWhenQuiet(token,"Warm up. Work. Rest. Set break. Cool down. Workout complete. Great job!",true);
 }
 async function awake(){
  if(!data.settings.keepAwake||!navigator.wakeLock||!session?.running||document.hidden)return;
@@ -398,7 +582,7 @@ function maybeCountdown(remaining){
 }
 function pause(){
  if(!session||!session.running)return;
- session.elapsed=getElapsed();session.running=false;closeClock();render()
+ session.elapsed=getElapsed();session.running=false;cancelCoach();closeClock();render()
 }
 function resume(){
  if(!session||session.running)return;
@@ -407,7 +591,7 @@ function resume(){
  session.origin=performance.now()-session.elapsed*1000;session.running=true;
  if(!clockInterval)clockInterval=setInterval(tick,100);awake();render()
 }
-function resetImmediate(){closeClock();session=null;state.focus=false;removeFocus();render()}
+function resetImmediate(preserveCoach=false){if(!preserveCoach)cancelCoach();closeClock();session=null;state.focus=false;removeFocus();render()}
 function resetAsked(){if(!session){render();return}confirmAction("Reset timer?","The current timer will be cleared. This unfinished session will not be recorded.","Reset timer","confirm-reset")}
 function skip(){
  if(!session||session.mode!=="workout")return;
@@ -430,7 +614,20 @@ function basicLap(){
 function finishBasic(){
  if(!session||session.mode!=="basic")return;
  session.elapsed=getElapsed();session.running=false;closeClock();recordCompleted();cue("finish");
- toast("Timer saved to your history.");resetImmediate()
+ toast("Timer saved to your history.");resetImmediate(true)
+}
+function updateLandscape(){
+ const el=$("#landscape-display");if(!el)return;
+ const s=viewSnapshot(), basic=session?session.mode==="basic":state.tab==="basic";
+ const up=basic&&(session?session.direction:state.basicDirection)==="up";
+ const value=s?(up?Math.floor(s.elapsed):s.remaining):basic?(up?0:state.basicDuration):compileWorkout(state.selected).segments[0]?.seconds||0;
+ const kind=s?.kind||"ready", phase=kind==="done"?"Complete":!session?"Ready":!session.running?"Paused":basic?"Running":({warmup:"Warm up",cooldown:"Cool down",setrest:"Set break"}[kind]||kind);
+ el.className="landscape-display "+kind;
+ el.dataset.show=String(state.view==="timers"||state.view==="coach"||!!session);
+ el.dataset.kind=basic?"basic":"interval";
+ $("#landscape-digits").textContent=formatClock(value);$("#landscape-digits").dataset.long=String(formatClock(value).length>5);
+ $("#landscape-phase").textContent=phase;
+ $("#landscape-round").textContent=basic?"":s?.round||`Round 1 of ${state.selected.rounds}`;
 }
 function updateTimerElements(){
  const s=viewSnapshot();if(!s)return;
@@ -451,6 +648,7 @@ function updateTimerElements(){
  const fphase=text("focus-phase");if(fphase){fphase.textContent=currentPhase;$("#focus-layer").className="focus-overlay "+s.kind}
  const fround=text("focus-round");if(fround)fround.textContent=s.round;
  const miniTime=text("mini-time");if(miniTime)miniTime.textContent=value;
+ updateLandscape();
 }
 function renderMini(){
  const el=$("#mini-player");if(!el)return;
@@ -480,7 +678,7 @@ function saveWorkout(form){
  const name=String(obj.name||"").trim();if(!name){toast("Please enter a workout name.");return}
  const exercises=String(obj.exercises||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  const existing=state.builderEditId?data.custom.find(x=>x.id===state.builderEditId):null;
- const workout=normalizeWorkout({...obj,name,exercises,finalRest:!!obj.finalRest,id:existing?.id||"my-"+Date.now(),type:existing?.type||"custom",favorite:existing?.favorite||false});
+ const workout=normalizeWorkout({...obj,name,exercises,finalRest:!!obj.finalRest,id:existing?.id||newId(),type:existing?.type||"custom",favorite:existing?.favorite||false});
  if(!workout.work||workout.work<1){toast("Work duration must be at least one second.");return}
  if(existing)data.custom=data.custom.map(w=>w.id===workout.id?workout:w);
  else data.custom.unshift(workout);
@@ -512,15 +710,15 @@ async function shareWorkout(id){
  dialog("Share workout","<p class='muted-note'>Copy this link and send it to anyone. It contains this workout preset, not your personal training history.</p><textarea class='textarea' readonly id='share-link'>"+esc(url)+"</textarea>","<button class='btn btn-primary' data-action='close-dialog'>Done</button>")
 }
 function downloadBackup(){
- const body=JSON.stringify({version:1,exportedAt:new Date().toISOString(),settings:data.settings,custom:data.custom,favorites:data.favorites,history:data.history},null,2);
+ const body=JSON.stringify({version:1,exportedAt:new Date().toISOString(),settings:data.settings,quickTimes:data.quickTimes,custom:data.custom,favorites:data.favorites,history:data.history},null,2);
  const file=new Blob([body],{type:"application/json"});const url=URL.createObjectURL(file);
  const a=document.createElement("a");a.href=url;a.download="Workout-Timer-Pro-Backup.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);toast("Backup downloaded.")
 }
 function restoreBackup(text){
  const obj=JSON.parse(text);if(!obj||obj.version!==1||!Array.isArray(obj.custom)||!Array.isArray(obj.history))throw Error("Not a Workout Timer Pro backup");
- const custom=obj.custom.slice(0,100).map(normalizeWorkout).filter(w=>w.id!=="custom");
+ const custom=obj.custom.map(normalizeWorkout).filter(w=>w.id!=="custom");
  const history=obj.history.slice(0,500).filter(x=>x&&typeof x.name==="string"&&Number.isFinite(Number(x.duration))&&Number(x.duration)>=0&&Number(x.duration)<=86400).map(x=>({id:String(x.id||""),name:x.name.slice(0,65),type:String(x.type||"custom"),duration:Number(x.duration),endedAt:String(x.endedAt||""),completed:x.completed!==false}));
- data.custom=custom;data.history=history;data.favorites=Array.isArray(obj.favorites)?obj.favorites.filter(x=>typeof x==="string").slice(0,150):[];
+ data.custom=custom;data.history=history;data.quickTimes=normalizeTimes(obj.quickTimes);data.favorites=Array.isArray(obj.favorites)?obj.favorites.filter(x=>typeof x==="string"):[];
  data.settings={...DEFAULT_SETTINGS,...(obj.settings||{})};
  data.settings.volume=n(data.settings.volume,0,100,65);
  if(!["light","dark","system"].includes(data.settings.theme))data.settings.theme="light";
@@ -533,7 +731,7 @@ function checkShared(){
  try{
   const w=decodeWorkout(hash.substring(3));state.imported=w;
   dialog("Add shared workout?","<p class='muted-note'>Someone shared this interval preset with you.</p><div class='preview-block'><strong>"+esc(w.name)+"</strong><span>"+esc(shortWork(w))+"</span></div>","<button class='btn btn-secondary' data-action='decline-share'>Not now</button><button class='btn btn-primary' data-action='accept-share'>Save to my workouts</button>");
- }catch{toast("This workout link is invalid.");history.replaceState(null,"","#home")}
+ }catch{toast("This workout link is invalid.");routeState(null,"","#home")}
 }
 async function toggleFullscreen(){
  try{
@@ -543,7 +741,31 @@ async function toggleFullscreen(){
 }
 function action(name,id){
  if(name==="dial"){window.scrollTo(0,0);return}
- if(name==="setup"){$(".timer-config")?.scrollIntoView({block:"start"});return}
+ if(name==="setup"){if(state.tab==="basic")openTimeEditor("basic");else $(".interval-boxes")?.scrollIntoView({block:"center"});return}
+ if(name==="edit-circle"){if(!session)openTimeEditor(state.tab==="basic"?"basic":"work");return}
+ if(name==="edit-interval"){if(!session){if(id==="rounds")openRoundsEditor();else openTimeEditor(id)}return}
+ if(name==="time-choice"&&timeEdit){showTimeValue(Number(id));return}
+ if(name==="time-step"&&timeEdit){showTimeValue(timeValue()+Number(id));return}
+ if(name==="round-step"){const f=$("#rounds-value");if(f)f.value=n(Number(f.value)+Number(id),1,99,state.selected.rounds);return}
+ if(name==="add-time"){openQuickEditor();return}
+ if(name==="edit-time"){openQuickEditor(id);return}
+ if(name==="save-current-quick"){
+  if(session)return;
+  if(state.tab==="basic")openQuickEditor("",state.basicDirection==="up"?{type:"stopwatch",name:"Stopwatch"}:{type:"basic",name:"",seconds:state.basicDuration});
+  else {const w=state.selected,type=Object.hasOwn(QUICK_TYPES,w.type)&&!["basic","stopwatch"].includes(w.type)?w.type:"custom";openQuickEditor("",{type,name:w.name,workout:structuredClone(w)})}
+  return;
+ }
+ if(name==="all-times"){openAllTimes();return}
+ if(name==="delete-time"){confirmAction("Delete saved time?","This will remove this timer preset from your saved times.","Delete time","confirm-delete-time",id);return}
+ if(name==="confirm-delete-time"){data.quickTimes=data.quickTimes.filter(x=>x.id!==id);persist();closeDialog();render();return}
+ if(name==="choose-time"){
+  if(session){toast("Reset your current session to change timers.");return}
+  const t=data.quickTimes.find(x=>x.id===id);if(t){
+   if(t.type==="basic"||t.type==="stopwatch"){if(t.type==="basic")state.basicDuration=t.seconds;state.basicDirection=t.type==="stopwatch"?"up":"down";state.tab="basic"}
+   else {state.selected=normalizeWorkout(t.workout);state.tab=["tabata","hiit","emom"].includes(t.type)?t.type:"custom"}
+   nav("timers")
+  }return
+ }
  if(name==="theme"){
   data.settings.theme=document.documentElement.classList.contains("dark-mode")?"light":"dark";
   persist();applyTheme();
@@ -580,15 +802,16 @@ function action(name,id){
  if(name==="show-timer"){nav("timers");return}
  if(name==="focus-lock"){if(!session){toast("Start a workout first.");return}state.focus=true;renderFocus();return}
  if(name==="fullscreen"){toggleFullscreen();return}
- if(name==="test-sound"){playSound("work",true);return}
+ if(name==="test-sound"){cancelCoach();playSound("work",true);return}
+ if(name==="test-voice"){if(session?.running){toast("Pause or reset the timer before testing the voice.");return}previewVoice();return}
  if(name==="stats"||name==="timers"||name==="coach"){nav(name);return}
  if(name==="close-dialog"){closeDialog();return}
  if(name==="backdrop"){return}
  if(name==="history-detail"){const x=data.history.find(h=>h.id===id);if(x)dialog("Workout summary","<p><strong>"+esc(x.name)+"</strong></p><p class='muted-note'>"+new Date(x.endedAt).toLocaleString()+"<br>Duration: "+formatTime(x.duration)+"<br>Status: "+(x.completed?"Completed":"Partial")+"</p>","<button class='btn btn-primary' data-action='close-dialog'>Done</button>");return}
  if(name==="export"){downloadBackup();return}
  if(name==="import"){$("#import-file")?.click();return}
- if(name==="decline-share"){state.imported=null;closeDialog();history.replaceState(null,"","#home");return}
- if(name==="accept-share"){if(state.imported){const w=normalizeWorkout({...state.imported,id:"my-"+Date.now()});data.custom.unshift(w);state.imported=null;persist();closeDialog();history.replaceState(null,"","#workouts");nav("workouts");toast("Shared workout saved.")}return}
+ if(name==="decline-share"){state.imported=null;closeDialog();routeState(null,"","#home");return}
+ if(name==="accept-share"){if(state.imported){const w=normalizeWorkout({...state.imported,id:"my-"+Date.now()});data.custom.unshift(w);state.imported=null;persist();closeDialog();routeState(null,"","#workouts");nav("workouts");toast("Shared workout saved.")}return}
 }
 document.addEventListener("click",event=>{
  const navButton=event.target.closest("[data-nav]");
@@ -599,10 +822,12 @@ document.addEventListener("click",event=>{
 });
 document.addEventListener("change",event=>{
  const target=event.target;
+ if(target.id==="quick-type"){changeQuickType(target.value);return}
+ if(target.id?.startsWith("quick-")&&target.closest("#quick-fields")){updateQuickTotal();return}
  if(target.matches("[data-setting]")){
   const key=target.getAttribute("data-setting"),value=target.type==="checkbox"?target.checked:target.type==="range"?n(target.value,0,100,65):target.value;
   if(!Object.hasOwn(DEFAULT_SETTINGS,key))return;
-  data.settings[key]=value;persist();
+  data.settings[key]=value;if(key==="voice"&&!value)cancelCoach();persist();
   if(key==="theme"||key==="largeType")applyTheme();
   else if(key==="volume")target.closest(".setting-row").querySelector("small").textContent=value+"% of app cue volume";
   else if(state.view==="timers"&&key==="sound")render();
@@ -642,11 +867,18 @@ document.addEventListener("change",event=>{
  }
 });
 document.addEventListener("input",event=>{
+ if(event.target.matches("#time-minutes,#time-seconds,#rounds-value")){
+  event.target.value=event.target.value.replace(/[^0-9]/g,"");
+  if(timeEdit&&$("#time-preview"))$("#time-preview").textContent=formatClock(timeValue());
+ }
+ if(event.target.closest("#quick-fields"))updateQuickTotal();
  const form=event.target.closest("#builder-form");
  if(form)updateBuilderPreview(form)
 });
 document.addEventListener("submit",event=>{
  if(event.target.id==="builder-form"){event.preventDefault();saveWorkout(event.target)}
+ if(event.target.id==="time-edit-form"){event.preventDefault();saveTimeEditor()}
+ if(event.target.id==="rounds-edit-form"){event.preventDefault();if(!session){state.selected=normalizeWorkout({...state.selected,rounds:n($("#rounds-value").value,1,99,state.selected.rounds)});closeDialog();render()}}
 });
 document.addEventListener("keydown",event=>{
  if(state.focus||($("#dialog-root").firstChild&&event.key!=="Escape"))return; if(event.key==="Escape"){closeDialog();return}
@@ -662,6 +894,7 @@ window.addEventListener("hashchange",()=>{if(location.hash.startsWith("#w="))che
 if(window.matchMedia){
  window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",()=>{if(data.settings.theme==="system")applyTheme()});
 }
+
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 if(location.hash&&/^#(home|timers|workouts|builder|stats|settings|coach)$/.test(location.hash)){
  state.view=location.hash.slice(1);

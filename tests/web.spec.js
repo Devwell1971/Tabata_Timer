@@ -3,9 +3,17 @@ const runtimeErrors=new WeakMap();
 test.beforeEach(async({page})=>{
  const errors=[];page.on("pageerror",e=>errors.push(e.message));runtimeErrors.set(page,errors);
  await page.goto("/");
- await expect(page.locator(".hero h2")).toBeVisible();
+ await expect(page.getByRole("heading",{name:"My quick times"})).toBeVisible();
 });
 test.afterEach(async({page})=>{expect(runtimeErrors.get(page)||[]).toEqual([])});
+async function setTimer(page,kind,minutes,seconds){
+ const editor=kind==="basic" ? page.getByRole("button",{name:"Edit countdown time"}) : page.locator('[data-action="edit-interval"][data-id="'+kind+'"]');
+ await editor.click();
+ await expect(page.locator("#time-minutes")).toHaveAttribute("inputmode","numeric");
+ await page.locator("#time-minutes").fill(minutes);
+ await page.locator("#time-seconds").fill(seconds);
+ await page.locator("#time-edit-form button[type=submit]").click();
+}
 test("home, tabs and coach display render without browser errors",async({page})=>{
  const errors=[];page.on("pageerror",e=>errors.push(e.message));
  await page.locator("[data-nav='timers']:visible").first().click();
@@ -21,9 +29,7 @@ test("home, tabs and coach display render without browser errors",async({page})=
 test("basic countdown finishes and is recorded in stats",async({page})=>{
  await page.locator("[data-nav='timers']:visible").first().click();
  await page.locator("[data-action='timer-tab'][data-id='basic']").click();
- await page.locator("#basic-min").fill("0");
- await page.locator("#basic-sec").fill("1");
- await page.locator("#basic-sec").blur();
+ await setTimer(page, "basic", "0", "1");
  await page.locator("#timer-primary").click();
  await expect(page.locator("#modal-title")).toContainText("Workout complete",{timeout:7000});
  await page.locator("[data-action='finish-reset']").click();
@@ -32,12 +38,11 @@ test("basic countdown finishes and is recorded in stats",async({page})=>{
 });
 test("Tabata timing transitions and finishes accurately",async({page})=>{
  await page.locator("[data-nav='timers']:visible").first().click();
- await page.locator("#cfg-work").fill("1");
- await page.locator("#cfg-work").blur();
- await page.locator("#cfg-rest").fill("1");
- await page.locator("#cfg-rest").blur();
- await page.locator("#cfg-rounds").fill("2");
- await page.locator("#cfg-rounds").blur();
+ await setTimer(page, "work", "0", "1");
+ await setTimer(page, "rest", "0", "1");
+ await page.locator('[data-action="edit-interval"][data-id="rounds"]').click();
+ await page.locator("#rounds-value").fill("2");
+ await page.getByRole("button",{name:"Set rounds",exact:true}).click();
  await page.locator("#timer-primary").click();
  await expect(page.locator("#timer-phase")).toHaveText("WORK");
  await expect(page.locator("#timer-phase")).toHaveText("REST",{timeout:6000});
@@ -131,8 +136,9 @@ test("branded home, quick adjustments and light/dark controls",async({page})=>{
  await expect(page).toHaveTitle(/Workout Timer Pro by FlexiBeast/);
  await page.getByRole("button",{name:"Use dark mode"}).click();
  await page.locator("[data-action='basic']").click();
- await page.locator('[data-id="300"]').click();
- await page.locator('[data-id="-60"]').click();
+ await setTimer(page,"basic","9","0");
+ await page.locator('[data-action="adjust"][data-id="15"]').click();
+ await page.locator('[data-action="adjust"][data-id="-15"]').click();
  await expect(page.locator("#timer-digits")).toHaveText("09:00");
  await page.locator('[data-action="sound"]').click();
  await expect(page.getByRole("checkbox",{name:"Sound",exact:true})).not.toBeChecked();
@@ -190,4 +196,51 @@ test("cached home and timer work offline",async({page,context})=>{
   await page.locator("[data-action='basic']").click();
   await expect(page.locator("#timer-digits")).toHaveText("05:00");
  }finally{await context.setOffline(false)}
+});
+
+
+
+test("typed quick times persist full interval setup and load the correct timer",async({page})=>{
+ await page.getByRole("button",{name:"Add time",exact:true}).click();
+ await page.locator("#quick-type").selectOption("hiit");
+ await page.locator("#time-name").fill("Morning HIIT");
+ await page.locator("#quick-work").fill("35");
+ await page.locator("#quick-rest").fill("15");
+ await page.locator("#quick-rounds").fill("6");
+ await page.locator("#quick-sets").fill("2");
+ await page.locator(".quick-advanced summary").click();
+ await page.locator("#quick-warmup").fill("60");
+ await page.locator("#quick-cooldown").fill("30");
+ await page.locator("#quick-setRest").fill("20");
+ await page.locator("#quick-exercises").fill("Squats");
+ await page.getByRole("button",{name:"Save time",exact:true}).click();
+ await page.reload();
+ await expect(page.getByRole("button",{name:"Load Morning HIIT"})).toBeVisible();
+ await page.getByRole("button",{name:"Load Morning HIIT"}).click();
+ await expect(page.getByRole("heading",{name:"HIIT",exact:true})).toBeVisible();
+ await expect(page.locator("#timer-digits")).toHaveText("01:00");
+ await expect(page.locator(".interval-box.work b")).toHaveText("00:35");
+ await expect(page.locator(".interval-box.rest b")).toHaveText("00:15");
+ await expect(page.locator(".interval-box.rounds b")).toHaveText("6");
+ await expect(page.locator("#cfg-sets")).toHaveValue("2");
+});
+
+test("new users have voice enabled, release notes are published and explicit preference survives",async({page})=>{
+ await page.locator("[data-nav='settings']:visible").first().click();
+ const voice=page.getByRole("checkbox",{name:"Voice announcements"});
+ await expect(voice).toBeChecked();
+ await expect(page.getByText("What’s new · 1.01")).toBeVisible();
+ await voice.uncheck();
+ await page.reload();
+ await expect(voice).not.toBeChecked();
+});
+
+test("landscape presents a large timer and portrait restores controls",async({page})=>{
+ await page.locator("[data-action='basic']").click();
+ await page.setViewportSize({width:844,height:390});
+ await expect(page.locator("#landscape-display")).toBeVisible();
+ await expect(page.locator("#landscape-digits")).toHaveText("05:00");
+ await page.setViewportSize({width:390,height:844});
+ await expect(page.locator("#landscape-display")).not.toBeVisible();
+ await expect(page.locator("#timer-primary")).toBeVisible();
 });

@@ -1,4 +1,4 @@
-const CACHE="workout-timer-pro-v2";
+const CACHE="workout-timer-pro-web-1-01";
 const FILES=["./","./index.html","./styles.css","./screens.js","./core.js","./icon.svg",
  "./manifest.webmanifest","./banner.webp","./icon-192.png","./icon-512.png",
  "./inter-latin-wght-normal.woff2","./inter-latin-wght-italic.woff2"];

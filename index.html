@@ -4,7 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f8f7ff">
-  <meta name="description" content="Workout Timer Pro by FlexiBeast. Time your Tabata, HIIT, EMOM and custom intervals.">
+  <meta name="description" content="Free online workout timer for Tabata, HIIT, EMOM, countdowns and custom intervals, with saved quick times and voice coaching.">
+  <link rel="canonical" href="https://devwell1971.github.io/Tabata_Timer/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Workout Timer Pro by FlexiBeast">
+  <meta property="og:description" content="Countdowns, Tabata, HIIT and custom interval timers. Save your quick times and train with voice coaching.">
+  <meta property="og:url" content="https://devwell1971.github.io/Tabata_Timer/">
+  <meta property="og:image" content="https://devwell1971.github.io/Tabata_Timer/banner.webp">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
@@ -70,25 +77,17 @@
       <button type="button" data-nav="settings" class="side-link"><svg><use href="#i-settings"/></svg> Settings</button>
     </nav>
     <div class="sidebar-spacer"></div>
-    <div class="side-version">Workout Timer Pro · v2.0</div>
+    <div class="side-version">Workout Timer Pro · v1.01</div>
   </aside>
   <div class="workspace">
     <header class="topbar">
-      <button class="brand" data-nav="home" aria-label="Workout Timer Pro by FlexiBeast home"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" class="logo" aria-hidden="true">
- <defs>
-  <linearGradient id="case" x2=".85" y2="1"><stop stop-color="#351278"/><stop offset=".45" stop-color="#110939"/><stop offset="1" stop-color="#040925"/></linearGradient>
-  <linearGradient id="rim" x1="0" y1=".73" x2="1" y2=".27"><stop stop-color="#7623ff"/><stop offset=".36" stop-color="#ba40ff"/><stop offset=".6" stop-color="#495cff"/><stop offset="1" stop-color="#00eeff"/></linearGradient>
- </defs>
-<rect x="49" y="1" width="30" height="13" rx="5" fill="#6430fa"/>
-<path d="M64 12v8" stroke="#6430fa" stroke-width="12"/>
-<circle cx="64" cy="72" r="49" fill="url(#case)" stroke="url(#rim)" stroke-width="13"/>
-<path fill="white" stroke="none" d="M51 54q0-6 6-3l29 17q6 4 0 8L57 93q-6 3-6-3z"/></svg><span><strong>Workout Timer <em>Pro</em></strong><small>by Flexi<span>Beast</span></small></span></button>
+      <button class="brand" data-nav="home" aria-label="Workout Timer Pro by FlexiBeast home"><span><strong>Workout Timer <em>Pro</em></strong><small>by Flexi<span>Beast</span></small></span></button>
       <div class="top-actions"><button class="icon-btn" data-action="theme" aria-label="Switch theme"></button></div>
     </header>
     <main id="view" class="main-content" tabindex="-1">
       <section class="loading-state"><div class="loading-ring"></div><p>Loading your training space…</p></section>
     </main>
-    <footer class="page-footer"><span>Workout Timer Pro by FlexiBeast</span><span>All training data stays in this browser.</span></footer>
+    <footer class="page-footer"><span>Workout Timer Pro by FlexiBeast</span><span>v1.01 · All workout data stays in this browser.</span></footer>
   </div>
 </div>
 <div id="mini-player" class="mini-player" hidden></div>
@@ -100,6 +99,7 @@
 </nav>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <div id="dialog-root"></div>
+<div id="landscape-display" class="landscape-display" aria-label="Landscape timer"><span id="landscape-phase"></span><strong id="landscape-digits">00:00</strong><span id="landscape-round"></span></div>
 <script type="module" src="./screens.js"></script>
 </body>
 </html>

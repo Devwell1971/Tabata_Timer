@@ -2,6 +2,13 @@
 
 A responsive, self-contained workout timer web app inspired by a native iOS design concept. Built in plain HTML, CSS and JavaScript modules. No backend, build tools, React, ads or third-party JavaScript.
 
+## Web release 1.01
+- All timer types can save complete quick-time settings.
+- Tap the dial to enter a duration; use precise 15-second adjustments.
+- Larger interval controls and automatic landscape timer display.
+- Voice coaching is louder and waits until the alert ends. Enabled by default for new users.
+- Existing browser data and explicit preferences remain available. Free web edition; no Apple in-app purchases on the website.
+
 ## Working features
 - Basic stopwatch / countdown timer with pause, resume, reset, lap recording and completion logging.
 - Tabata, HIIT, EMOM, AMRAP, circuit, run/walk and adjustable interval presets.
