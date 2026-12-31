@@ -103,3 +103,26 @@ test("focus lock can be deliberately unlocked",async({page})=>{
  await page.mouse.down();await page.waitForTimeout(1400);await page.mouse.up();
  await expect(page.locator("#focus-layer")).toHaveCount(0);
 });
+
+test("reset button is clearly labelled and reset requires confirmation",async({page})=>{
+ await page.locator("[data-nav='timers']:visible").first().click();
+ const reset=page.getByRole("button",{name:"Reset timer"});
+ await expect(reset).toBeVisible();
+ await expect(reset).toHaveCSS("min-height","48px");
+ await page.locator("#timer-primary").click();
+ await reset.click();
+ await expect(page.locator("#modal-title")).toHaveText("Reset timer?");
+ await page.getByRole("button",{name:"Cancel"}).click();
+ await expect(page.locator("#timer-digits")).toBeVisible();
+ await reset.click();
+ await page.locator("[data-action='confirm-reset']").click();
+ await expect(page.locator("#timer-phase")).toHaveText("READY");
+});
+test("coach display also shows labelled reset action",async({page})=>{
+ await page.locator("[data-action='quick-tabata']:visible").first().click();
+ await page.locator("[data-action='coach']:visible").first().click();
+ const reset=page.getByRole("button",{name:"Reset timer"});
+ await expect(reset).toBeVisible();
+ await reset.click();
+ await expect(page.locator("#modal-title")).toHaveText("Reset timer?");
+});
