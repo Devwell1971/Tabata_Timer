@@ -120,7 +120,7 @@ test("reset button is clearly labelled and reset requires confirmation",async({p
 });
 test("coach display also shows labelled reset action",async({page})=>{
  await page.locator("[data-action='quick-tabata']:visible").first().click();
- await page.locator("[data-nav='coach']:visible").first().click();
+ await page.locator("[data-action='coach']:visible").first().click();
  const reset=page.getByRole("button",{name:"Reset timer"});
  await expect(reset).toBeVisible();
  await reset.click();
