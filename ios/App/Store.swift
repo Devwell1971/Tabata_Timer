@@ -1,4 +1,6 @@
 import SwiftUI
+import StoreKit
+import Security
 
 struct ResultEntry: Identifiable, Codable {
     var id: UUID
@@ -14,8 +16,9 @@ struct TrainingData: Codable {
     var options = Options()
     var session: Session?
     var quickTimes = Workout.defaultQuickTimes
+    var trial = TrialLedger()
 
-    private enum CodingKeys: String, CodingKey { case library, history, options, session, quickTimes }
+    private enum CodingKeys: String, CodingKey { case library, history, options, session, quickTimes, trial }
     init() {}
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -26,6 +29,7 @@ struct TrainingData: Codable {
         session = try c.decodeIfPresent(Session.self, forKey: .session)
         // Missing field is an existing v1.0 installation; never replace its history or library.
         quickTimes = try c.decodeIfPresent([Workout].self, forKey: .quickTimes) ?? Workout.defaultQuickTimes
+        trial = try c.decodeIfPresent(TrialLedger.self, forKey: .trial) ?? TrialLedger()
     }
 }
 
@@ -35,6 +39,22 @@ final class Store: ObservableObject {
     @Published var message: String?
     @Published var showingTimer = false
     @Published var now = Date()
+    @Published var showingUpgrade = false
+    @Published private(set) var isPro = false
+    @Published private(set) var lifetimeProduct: Product?
+    @Published private(set) var purchaseBusy = false
+    @Published private(set) var loadingProduct = false
+    @Published private(set) var purchaseNotice: String?
+    @Published private(set) var entitlementChecked = false
+
+    static let lifetimeProductID = "net.flyingmile.workouttimerpro.lifetime"
+    private var entitlementListener: Task<Void, Never>?
+    private var entitlementGeneration = 0
+    var trialRemaining: Int { data.trial.remaining }
+    var canStartWorkout: Bool { data.trial.canStart(purchased: isPro) }
+    var upgradeTitle: String {
+        lifetimeProduct.map { "Unlock forever · " + $0.displayPrice } ?? "Unlock lifetime access"
+    }
     let cues = Cues()
     private let file = URL.applicationSupportDirectory.appending(path: "training-v1.json")
     private var writable = true
@@ -58,11 +78,131 @@ final class Store: ObservableObject {
             writable = false
             message = "Saved data could not be opened. Changes will stay in memory to protect the existing file. Try reopening after unlocking your phone."
         }
+        if let backup = TrialKeychain.read() {
+            data.trial = data.trial.merging(backup)
+        }
+        if !data.trial.completedIDs.isEmpty { TrialKeychain.save(data.trial) }
         showingTimer = data.session != nil
+        // StoreKit provides the proof of a paid unlock, not a writable local Boolean.
+        entitlementListener = Task { [weak self] in
+            for await update in StoreKit.Transaction.updates {
+                guard !Task.isCancelled else { return }
+                guard case .verified(let transaction) = update,
+                      transaction.productID == Self.lifetimeProductID else { continue }
+                await self?.refreshEntitlement()
+                await transaction.finish()
+                if transaction.revocationDate == nil {
+                    self?.completeUpgradeIfOwned()
+                }
+            }
+        }
+        Task { [weak self] in
+            await self?.refreshEntitlement()
+            await self?.loadLifetimeProduct()
+        }
         #if DEBUG
         print("[WorkoutTimer] Workout data ready. Restoring timer: \(showingTimer)")
         #endif
     }
+    deinit { entitlementListener?.cancel() }
+
+    func refreshEntitlement() async {
+        entitlementGeneration += 1
+        let generation = entitlementGeneration
+        var owned = false
+        for await result in StoreKit.Transaction.currentEntitlements {
+            if case .verified(let transaction) = result,
+               transaction.productID == Self.lifetimeProductID,
+               transaction.revocationDate == nil {
+                owned = true
+            }
+        }
+        guard generation == entitlementGeneration else { return }
+        isPro = owned
+        entitlementChecked = true
+    }
+
+    func loadLifetimeProduct() async {
+        guard lifetimeProduct == nil, !loadingProduct else { return }
+        loadingProduct = true
+        defer { loadingProduct = false }
+        do {
+            lifetimeProduct = try await Product.products(for: [Self.lifetimeProductID])
+                .first(where: { $0.id == Self.lifetimeProductID && $0.type == .nonConsumable })
+        } catch {
+            lifetimeProduct = nil
+        }
+    }
+
+    func openUpgrade(restore: Bool = false) {
+        purchaseNotice = nil
+        showingUpgrade = true
+        Task { [weak self] in
+            if restore { await self?.restoreLifetime() }
+            else { await self?.refreshEntitlement() }
+            await self?.loadLifetimeProduct()
+        }
+    }
+
+    private func completeUpgradeIfOwned() {
+        guard isPro else { return }
+        if showingUpgrade { purchaseNotice = "Lifetime access is active. Enjoy unlimited workouts!" }
+        showingUpgrade = false
+    }
+
+    func purchaseLifetime() async {
+        guard !purchaseBusy else { return }
+        purchaseBusy = true
+        purchaseNotice = nil
+        defer { purchaseBusy = false }
+        await refreshEntitlement()
+        if isPro { completeUpgradeIfOwned(); return }
+        await loadLifetimeProduct()
+        guard let product = lifetimeProduct else {
+            purchaseNotice = "The App Store price is unavailable. Please check your connection and try again."
+            return
+        }
+        do {
+            switch try await product.purchase() {
+            case .success(let verification):
+                guard case .verified(let transaction) = verification,
+                      transaction.productID == Self.lifetimeProductID,
+                      transaction.revocationDate == nil else {
+                    purchaseNotice = "The purchase could not be verified. Try Restore purchases."
+                    return
+                }
+                entitlementGeneration += 1
+                isPro = true
+                entitlementChecked = true
+                await transaction.finish()
+                completeUpgradeIfOwned()
+            case .pending:
+                purchaseNotice = "Your purchase is awaiting approval. Access unlocks when Apple confirms it."
+            case .userCancelled:
+                break
+            @unknown default:
+                purchaseNotice = "The App Store returned an unexpected result. Please try again."
+            }
+        } catch {
+            purchaseNotice = "The purchase could not be completed. Please try again or restore a previous purchase."
+        }
+    }
+
+    func restoreLifetime() async {
+        guard !purchaseBusy else { return }
+        purchaseBusy = true
+        purchaseNotice = nil
+        defer { purchaseBusy = false }
+        do {
+            try await AppStore.sync()
+            await refreshEntitlement()
+            if isPro { completeUpgradeIfOwned() }
+            else { purchaseNotice = "No lifetime purchase was found for this Apple Account." }
+        } catch {
+            purchaseNotice = "We could not restore purchases. Check your App Store connection and try again."
+        }
+    }
+
     func persist() {
         guard writable else { return }
         do { try JSONEncoder().encode(data).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
@@ -88,6 +228,7 @@ final class Store: ObservableObject {
     }
     func foreground(_ active: Bool) {
         inForeground = active
+        if active { Task { [weak self] in await self?.refreshEntitlement() } }
         // There is no audio, notification or Live Activity work on a fresh launch.
         // Timer actions, preferences and saved workouts persist their own updates.
         guard data.session != nil else { return }
@@ -109,6 +250,7 @@ final class Store: ObservableObject {
     }
     func open(_ workout: Workout, start: Bool = false) {
         guard data.session == nil else { showingTimer = true; return }
+        guard canStartWorkout else { openUpgrade(); return }
         now = Date()
         data.session = Session(workout)
         showingTimer = true
@@ -126,6 +268,7 @@ final class Store: ObservableObject {
             s.pause(now); cues.stop()
         } else {
             let starting = s.elapsed(now) == 0
+            if starting && !canStartWorkout { openUpgrade(); return }
             s.resume(now)
             if options.sound || options.voice { cues.activate() }
             if starting {
@@ -139,6 +282,7 @@ final class Store: ObservableObject {
     func skip() {
         now = Date()
         guard var s = data.session else { return }
+        guard s.running || s.elapsed(now) > 0 else { return }
         s.skip(now)
         if s.complete(now) { finish(s); return }
         data.session = s
@@ -159,6 +303,8 @@ final class Store: ObservableObject {
         guard session.id == data.session?.id else { return }
         let duration = session.trained(now)
         let end = session.stopwatch ? now : session.boundary(Int(session.total)) ?? now
+        let usedFreeWorkout = data.trial.record(session, at: now, purchased: isPro)
+        if usedFreeWorkout { TrialKeychain.save(data.trial) }
         if duration > 0, !data.history.contains(where: { $0.id == session.id }) {
             data.history.insert(ResultEntry(id: session.id, date: end, workout: session.workout, duration: duration, laps: session.laps), at: 0)
         }
@@ -167,7 +313,11 @@ final class Store: ObservableObject {
             if options.sound || options.voice { cues.activate() }
             cues.cue("Workout complete. Great job!", options: options)
         }
-        message = duration > 0 ? "\(session.workout.name) complete · \(clockText(duration)) saved in Stats." : "No training time to save."
+        let status = session.stopwatch || session.complete(now) ? "complete" : "saved early"
+        let result = duration > 0 ? "\(session.workout.name) \(status) · \(clockText(duration)) saved in Stats." : "No training time to save."
+        if usedFreeWorkout {
+            message = result + (trialRemaining == 0 ? "\n\nYou’ve completed all 10 free workouts. Unlock lifetime access before your next workout." : "\n\n\(trialRemaining) free workout" + (trialRemaining == 1 ? "" : "s") + " remaining.")
+        } else { message = result }
     }
     func tick(silent: Bool = false) {
         guard inForeground, let s = data.session, s.running else { return }
@@ -182,5 +332,37 @@ final class Store: ObservableObject {
             cues.tick(options: options)
         }
         previousSecond = left
+    }
+}
+
+
+// Redundant on-device ledger helps retain the allowance if local history is deleted or the
+// app is reinstalled. Keychain is not a cross-device trial/account service.
+private enum TrialKeychain {
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "net.flyingmile.workouttimerpro.trial",
+         kSecAttrAccount as String: "completed-workouts-v1"]
+    }
+    static func read() -> TrialLedger? {
+        var lookup = query
+        lookup[kSecReturnData as String] = true
+        lookup[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(lookup as CFDictionary, &result) == errSecSuccess,
+              let bytes = result as? Data else { return nil }
+        return try? JSONDecoder().decode(TrialLedger.self, from: bytes)
+    }
+    static func save(_ ledger: TrialLedger) {
+        let merged = read().map { ledger.merging($0) } ?? ledger
+        guard let bytes = try? JSONEncoder().encode(merged) else { return }
+        let update = [kSecValueData as String: bytes]
+        let status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
+        if status == errSecItemNotFound {
+            var entry = query
+            entry[kSecValueData as String] = bytes
+            entry[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            _ = SecItemAdd(entry as CFDictionary, nil)
+        }
     }
 }

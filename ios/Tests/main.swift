@@ -63,3 +63,33 @@ var savedSettings = try JSONDecoder().decode(Options.self, from: JSONEncoder().e
 savedSettings.applyVoiceDefaultIfNeeded()
 precondition(!savedSettings.voice && savedSettings.voiceDefaultApplied == true)
 print("Timer, quick-time and voice-default checks passed")
+
+
+// Trial usage is independent of saved history and is charged only once per completed session.
+var trial = TrialLedger()
+precondition(trial.remaining == 10 && trial.canStart(purchased: false))
+var unfinished = Session(.preset(.basic)); unfinished.resume(start); unfinished.pause(at(2))
+precondition(!trial.record(unfinished, at: at(2), purchased: false))
+var unused = Session(.preset(.stopwatch))
+precondition(!trial.record(unused, at: at(2), purchased: false))
+var stopwatch = Session(.preset(.stopwatch)); stopwatch.resume(start); stopwatch.pause(at(2))
+precondition(trial.record(stopwatch, at: at(2), purchased: false))
+precondition(!trial.record(stopwatch, at: at(2), purchased: false))
+precondition(trial.remaining == 9)
+for i in 0..<9 {
+    var routine = Session(.preset(.tabata)); routine.resume(start)
+    precondition(!trial.record(routine, at: at(12), purchased: false))
+    precondition(trial.record(routine, at: at(240), purchased: false))
+    precondition(trial.remaining == 8 - i)
+}
+precondition(trial.remaining == 0 && !trial.canStart(purchased: false))
+precondition(trial.canStart(purchased: true))
+var after = Session(.preset(.basic)); after.resume(start)
+precondition(!trial.record(after, at: at(300), purchased: true))
+precondition(!trial.record(after, at: at(300), purchased: false))
+let savedTrial = try JSONDecoder().decode(TrialLedger.self, from: JSONEncoder().encode(trial))
+precondition(savedTrial == trial && savedTrial.merging(trial) == trial)
+precondition(TrialLedger(completedIDs: [stopwatch.id, stopwatch.id]).remaining == 9)
+var paidTrial = TrialLedger()
+precondition(!paidTrial.record(after, at: at(300), purchased: true) && paidTrial.remaining == 10)
+print("Ten-workout trial checks passed")

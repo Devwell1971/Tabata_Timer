@@ -229,3 +229,39 @@ enum TimerField: String, Identifiable {
         }
     }
 }
+
+
+// Independent of editable workout history: a completion cannot be counted twice.
+struct TrialLedger: Codable, Equatable {
+    static let limit = 10
+    private(set) var completedIDs: [UUID]
+
+    init(completedIDs: [UUID] = []) {
+        var seen = Set<UUID>()
+        self.completedIDs = Array(completedIDs.filter { seen.insert($0).inserted }.prefix(Self.limit))
+    }
+
+    private enum CodingKeys: String, CodingKey { case completedIDs }
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(completedIDs: try values.decodeIfPresent([UUID].self, forKey: .completedIDs) ?? [])
+    }
+
+    var remaining: Int { max(0, Self.limit - completedIDs.count) }
+    func canStart(purchased: Bool) -> Bool { purchased || remaining > 0 }
+
+    // The stopwatch has no predetermined finish: deliberately saving it is a completion.
+    // A timed session saved early is retained in history but does not use an allowance.
+    @discardableResult
+    mutating func record(_ session: Session, at now: Date, purchased: Bool) -> Bool {
+        guard !purchased, remaining > 0, session.trained(now) > 0,
+              session.stopwatch || session.complete(now),
+              !completedIDs.contains(session.id) else { return false }
+        completedIDs.append(session.id)
+        return true
+    }
+
+    func merging(_ other: TrialLedger) -> TrialLedger {
+        TrialLedger(completedIDs: completedIDs + other.completedIDs)
+    }
+}

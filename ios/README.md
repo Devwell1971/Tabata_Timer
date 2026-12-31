@@ -1,6 +1,6 @@
 # Workout Timer Pro by Flexibeast
 
-Version 1.01 (build 3). Native SwiftUI iPhone project, iOS 17 or later. The app and its Live Activity use Apple frameworks. There are no package downloads, API keys, logins or server services. The website in the repository root can be developed separately.
+Version 1.02 (build 4). Native SwiftUI iPhone project, iOS 17 or later. The app and its Live Activity use Apple frameworks. There are no package downloads, API keys, logins or server services. The website in the repository root can be developed separately.
 
 ## Open on a Mac
 
@@ -11,6 +11,23 @@ Version 1.01 (build 3). Native SwiftUI iPhone project, iOS 17 or later. The app 
 5. In the app's Settings, enable Lock Screen alerts and grant permission. Live Activities must also be allowed on the device.
 
 The in-app name is Workout Timer Pro by Flexibeast. Proposed App Store fields are “Workout Timer Pro” and “by Flexibeast”. No name reservation, signing identity or store record is included.
+
+## Version 1.02 — ten-workout trial and Lifetime Pro
+
+- All features are available for the first ten completed workouts. A timed workout saved early, reset, or discarded does not count. Saving a stopwatch session with recorded time counts as its completion. Only one allowance is used per completed session ID, including a workout finished while the app was suspended.
+- Existing installations receive a fresh ten-workout allowance on upgrading; saved workouts, settings and prior history are unchanged. History deletion does not reset the allowance. A separate on-device Keychain record helps preserve it across reinstallations on the same device; the trial is not a cross-device account service.
+- After the tenth completion, starting another workout requires Lifetime Pro. The purchase sheet is optional until then. Saving and browsing workouts, stats and settings remain available after the allowance is used. No automatic payment or subscription.
+- Lifetime Pro is a StoreKit 2 non-consumable. The app uses Apple-verified current entitlements, observes transaction updates, supports pending/cancelled transactions and provides Restore purchases. It displays the StoreKit storefront price, not a hardcoded UK price.
+
+### App Store Connect setup (required before a live purchase)
+
+1. In App Store Connect, complete the Paid Apps Agreement and banking/tax details.
+2. Open the Workout Timer Pro app record and create a **Non-Consumable** in-app purchase. Reference name and English display name: Lifetime Pro. Product ID: `net.flyingmile.workouttimerpro.lifetime`. Set the UK storefront price to £4.99 and review other storefront prices. Description: Unlock unlimited workouts permanently after your first ten free workouts. No subscription.
+3. Add the purchase review information and an actual in-app purchase screenshot from a test device. Submit the first purchase with the app version when ready. Do not publish or submit before device testing.
+4. Xcode local testing: use File → New → File → StoreKit Configuration File, create a non-consumable product using the exact product ID above, with the UK price £4.99. In Edit Scheme → Run → Options select that configuration only for local testing. TestFlight uses Apple's sandbox rather than the local configuration.
+5. Test fresh installation (10 remaining); reset/discard/partial save (unchanged); 1st completion (9 left); tenth completion (0 left); next start (blocked); cancel/pending purchase (still blocked); verify purchase (unlimited); restore on a fresh device with the same sandbox Apple Account; revoke/refund a sandbox purchase and verify access is refreshed. Also check history deletion, paused or background completion, offline trial continuation, stopwatch finish and persistence after relaunch. To repeat a fresh trial in development, use a new/erased simulator.
+
+The code is on the native iOS development branch and should not be released until signing, product configuration and the iPhone sandbox tests are complete.
 
 ## Version 1.01 review
 
@@ -49,8 +66,9 @@ On a physical iPhone, check the following in both appearance modes.
 
 ## Behaviour and limits
 
-- Saved plans, session state and history use an atomic JSON file in Application Support. The device's backup settings apply. No data sync, HealthKit, watchOS, payments or analytics in this build.
+- Saved plans, session state and history use an atomic JSON file in Application Support. The device's backup settings apply. No data sync, HealthKit, watchOS or analytics in this build. StoreKit handles optional in-app purchases; no external payment processor is used.
 - Timing uses absolute deadlines so a suspended app can catch up. A manual system clock change can affect a running session. Skipped time is excluded from recorded training. EMOM uses 60-second rounds and Tabata includes the last rest by default.
 - In the foreground the app mixes sound with music and can use speech and haptics. In the background it relies on time-triggered local notifications. iOS controls delivery and volume. The app schedules up to 59 upcoming changes and the finish, refreshing on return. Keep the timer visible for spoken cues and countdown beeps.
 - The Lock Screen and Dynamic Island show total remaining or elapsed time. After a suspended workout finishes, reopen the app to finalise history and dismiss the Live Activity.
 - The app has a local privacy explanation. Before App Store submission, add live support and privacy links, review privacy disclosures against the final build, check signing, verify the name and complete device testing.
+

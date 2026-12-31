@@ -352,6 +352,17 @@ struct SettingsView: View {
     }
     var body: some View {
         Form {
+            Section("Your access") {
+                Label(store.isPro ? "Lifetime Pro active" : "\(store.trialRemaining) of 10 free workouts left",
+                      systemImage: store.isPro ? "checkmark.seal.fill" : "flag.checkered")
+                    .foregroundStyle(Color.brand)
+                if !store.isPro {
+                    Text("All features are available during your 10 free completed workouts. Then unlock unlimited access with a single payment.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Button(store.isPro ? "Manage lifetime access" : "Unlock lifetime access") { store.openUpgrade() }
+                Button("Restore purchases") { store.openUpgrade(restore: true) }
+            }
             Section("Appearance") {
                 Picker("Theme", selection: option(\.theme)) {
                     ForEach(["System","Light","Dark"], id: \.self) { Text($0) }
@@ -397,6 +408,11 @@ struct SettingsView: View {
             Section("Workout Timer Pro by Flexibeast") {
                 NavigationLink("What’s new") {
                     List {
+                        Section("1.02 · 10 free workouts and Lifetime Pro") {
+                            Text("Try every feature for 10 completed workouts, then make one payment for unlimited workouts.")
+                            Text("The trial counter is independent of workout history. Resets, discarded and unfinished timed sessions do not use a free workout.")
+                            Text("Restore a lifetime purchase through Settings. No subscription or automatic charge.")
+                        }
                         Section("1.01 · Quick times and voice coach") {
                             Text("Create and edit unlimited typed quick-time presets, including Tabata and HIIT.")
                             Text("Tap the timer to enter time with the number pad; choose 15, 30, 45 or 60 seconds and adjust by 15 seconds.")
@@ -414,12 +430,13 @@ struct SettingsView: View {
                 }
                 NavigationLink("Privacy") {
                     ScrollView {
-                        Text("Workout Timer Pro by Flexibeast stores your settings, workouts and training history on this device. This version has no account, tracking, advertising or analytics. Your device backup settings may include this data. Swipe left in Workouts or Stats to remove individual entries. Deleting the app removes its local data.\n\nOptional notifications and Live Activities can show your workout name and timing on the Lock Screen. Turn these off in Settings if you prefer. You can also manage notification permissions in iPhone Settings.")
+                        Text("Workout Timer Pro by Flexibeast stores your settings, workouts and training history on this device. This version has no app account, tracking, advertising or analytics. Apple handles optional lifetime purchases through your Apple Account. A small on-device trial record, separate from your deletable history, may remain in Keychain after reinstalling. Your device backup settings may include local training data. Swipe left in Workouts or Stats to remove individual entries. Deleting the app removes its local training data.\n\nOptional notifications and Live Activities can show your workout name and timing on the Lock Screen. Turn these off in Settings if you prefer. You can also manage notification permissions in iPhone Settings.")
                             .padding()
                     }.navigationTitle("Privacy")
                 }
-                Text("Version 1.01 · Build 3").foregroundStyle(.secondary)
+                Text("Version 1.02 · Build 4").foregroundStyle(.secondary)
             }
         }.navigationTitle("Settings")
     }
 }
+

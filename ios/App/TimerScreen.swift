@@ -70,6 +70,9 @@ struct TimerScreen: View {
             .sheet(item: $quickEditor) { request in
                 NavigationStack { QuickTimeEditor(request: request) }
             }
+            .sheet(isPresented: Binding(get: { store.showingUpgrade && store.showingTimer }, set: { if !$0 { store.showingUpgrade = false } })) {
+                LifetimeUpgradeView().environmentObject(store).tint(.brand)
+            }
             .alert("Workout Timer Pro", isPresented: Binding(get: { store.message != nil && store.showingTimer }, set: { if !$0 { store.message = nil } })) {
                 Button("OK") { store.message = nil }
             } message: { Text(store.message ?? "") }
@@ -367,3 +370,4 @@ struct NumericTimerEditor: View {
         }.buttonStyle(.plain)
     }
 }
+
