@@ -1,0 +1,412 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		CB9BFAD16AC11C2FC8138A89 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Shared/Engine.swift";
+			sourceTree = "<group>";
+		};
+		3CA6B40461D4F9E33ACA5A97 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Shared/LiveState.swift";
+			sourceTree = "<group>";
+		};
+		B16B6325BA8F1CFBCC279108 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder.assetcatalog;
+			path = "App/Assets.xcassets";
+			sourceTree = "<group>";
+		};
+		CA20554C2B79CC68202925E1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = audio.wav;
+			path = "App/Audio/wtp-beep.wav";
+			sourceTree = "<group>";
+		};
+		395191768DF0B4D8D44C38C8 = {
+			isa = PBXFileReference;
+			lastKnownFileType = audio.wav;
+			path = "App/Audio/wtp-chime.wav";
+			sourceTree = "<group>";
+		};
+		8966EF76DFD280D7ECB6E668 = {
+			isa = PBXFileReference;
+			lastKnownFileType = audio.wav;
+			path = "App/Audio/wtp-long-horn.wav";
+			sourceTree = "<group>";
+		};
+		6AF8F01857F2E4BA51429500 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "App/Cues.swift";
+			sourceTree = "<group>";
+		};
+		E22F3D16C14E3CEA667F4ECC = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = "App/Info.plist";
+			sourceTree = "<group>";
+		};
+		79E177ED0726B0BF9E939F8A = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "App/Library.swift";
+			sourceTree = "<group>";
+		};
+		88ED8D972D09BA11F8DBD7BB = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "App/Main.swift";
+			sourceTree = "<group>";
+		};
+		F048BFA7B57836F484F1B9C1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xml;
+			path = "App/PrivacyInfo.xcprivacy";
+			sourceTree = "<group>";
+		};
+		9F1CBBFF743AE690E84F8132 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "App/Store.swift";
+			sourceTree = "<group>";
+		};
+		DAD4901BA9E81294EFE8AAD4 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "App/TimerScreen.swift";
+			sourceTree = "<group>";
+		};
+		8C48D8AB153132805C86AC05 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "Live/Activity.swift";
+			sourceTree = "<group>";
+		};
+		BC786FA2DB5A9E508EA18CBF = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = "Live/Info.plist";
+			sourceTree = "<group>";
+		};
+		BFFBF2A199612106D2250B90 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = WorkoutTimerPro.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		FB436492CE4359B9D526D9E9 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = WorkoutLive.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		0A3E27B8CA818264D75C8D81 = {
+			isa = PBXGroup;
+			children = (BFFBF2A199612106D2250B90, FB436492CE4359B9D526D9E9, );
+			name = Products;
+			sourceTree = "<group>";
+		};
+		AD936FCBED631FA67E05C3EA = {
+			isa = PBXGroup;
+			children = (CB9BFAD16AC11C2FC8138A89, 3CA6B40461D4F9E33ACA5A97, B16B6325BA8F1CFBCC279108, CA20554C2B79CC68202925E1, 395191768DF0B4D8D44C38C8, 8966EF76DFD280D7ECB6E668, 6AF8F01857F2E4BA51429500, E22F3D16C14E3CEA667F4ECC, 79E177ED0726B0BF9E939F8A, 88ED8D972D09BA11F8DBD7BB, F048BFA7B57836F484F1B9C1, 9F1CBBFF743AE690E84F8132, DAD4901BA9E81294EFE8AAD4, 8C48D8AB153132805C86AC05, BC786FA2DB5A9E508EA18CBF, 0A3E27B8CA818264D75C8D81, );
+			sourceTree = "<group>";
+		};
+		1241936D4DD3AAD68FE7BFBD = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 244210E48437B6556980A702;
+			proxyType = 1;
+			remoteGlobalIDString = AFC0F9AD6632FB04B2B3399E;
+			remoteInfo = WorkoutLive;
+		};
+		8CE3E71EF8635D2BF27913BB = {
+			isa = PBXTargetDependency;
+			target = AFC0F9AD6632FB04B2B3399E;
+			targetProxy = 1241936D4DD3AAD68FE7BFBD;
+		};
+		71C6DD1AA8B36E83F1E01867 = {
+			isa = PBXBuildFile;
+			fileRef = CB9BFAD16AC11C2FC8138A89;
+		};
+		909E41CD89C987D582C50A67 = {
+			isa = PBXBuildFile;
+			fileRef = 3CA6B40461D4F9E33ACA5A97;
+		};
+		4040E0F8B04480D71441A26C = {
+			isa = PBXBuildFile;
+			fileRef = 6AF8F01857F2E4BA51429500;
+		};
+		BF1E512A6523D9D9E22CEFAD = {
+			isa = PBXBuildFile;
+			fileRef = 79E177ED0726B0BF9E939F8A;
+		};
+		9C452BCA7465019A93742E21 = {
+			isa = PBXBuildFile;
+			fileRef = 88ED8D972D09BA11F8DBD7BB;
+		};
+		9207E713926A8B9DA933E31A = {
+			isa = PBXBuildFile;
+			fileRef = 9F1CBBFF743AE690E84F8132;
+		};
+		B399E30A8F5A66CF211CFF99 = {
+			isa = PBXBuildFile;
+			fileRef = DAD4901BA9E81294EFE8AAD4;
+		};
+		CB4E445E404ECE05C399D92A = {
+			isa = PBXBuildFile;
+			fileRef = B16B6325BA8F1CFBCC279108;
+		};
+		5AC860783145C4A65A50BFC1 = {
+			isa = PBXBuildFile;
+			fileRef = CA20554C2B79CC68202925E1;
+		};
+		6F7C5EF5BF9A42B8D9F5CBFE = {
+			isa = PBXBuildFile;
+			fileRef = 395191768DF0B4D8D44C38C8;
+		};
+		A0B93ECED44973769B9B7129 = {
+			isa = PBXBuildFile;
+			fileRef = 8966EF76DFD280D7ECB6E668;
+		};
+		ECDC675DAABFFFA627229685 = {
+			isa = PBXBuildFile;
+			fileRef = F048BFA7B57836F484F1B9C1;
+		};
+		CAC5FBB73CE6E5E106C3EB01 = {
+			isa = PBXSourcesBuildPhase;
+			files = (71C6DD1AA8B36E83F1E01867, 909E41CD89C987D582C50A67, 4040E0F8B04480D71441A26C, BF1E512A6523D9D9E22CEFAD, 9C452BCA7465019A93742E21, 9207E713926A8B9DA933E31A, B399E30A8F5A66CF211CFF99, );
+			buildActionMask = 2147483647;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F0F77C03C25986AD29D3EF58 = {
+			isa = PBXFrameworksBuildPhase;
+			files = ();
+			buildActionMask = 2147483647;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6F60DE1F4326E526C1870B38 = {
+			isa = PBXResourcesBuildPhase;
+			files = (CB4E445E404ECE05C399D92A, 5AC860783145C4A65A50BFC1, 6F7C5EF5BF9A42B8D9F5CBFE, A0B93ECED44973769B9B7129, ECDC675DAABFFFA627229685, );
+			buildActionMask = 2147483647;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FC5872CA6496C1DE8E3228E7 = {
+			isa = PBXBuildFile;
+			fileRef = FB436492CE4359B9D526D9E9;
+			settings = {
+				ATTRIBUTES = (RemoveHeadersOnCopy, );
+			};
+		};
+		8A1EED22144C3F04485A69EE = {
+			isa = PBXCopyFilesBuildPhase;
+			files = (FC5872CA6496C1DE8E3228E7, );
+			buildActionMask = 2147483647;
+			runOnlyForDeploymentPostprocessing = 0;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			name = "Embed App Extensions";
+		};
+		B922D582B148F6596386A4AB = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = net.flyingmile.workouttimerpro;
+				INFOPLIST_FILE = "App/Info.plist";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_VERSION = 5.0;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", );
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			};
+		};
+		D0A2047BB583D41C94A91C7E = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = net.flyingmile.workouttimerpro;
+				INFOPLIST_FILE = "App/Info.plist";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_VERSION = 5.0;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", );
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			};
+		};
+		E438B2E84FEDAB91468F8145 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (B922D582B148F6596386A4AB, D0A2047BB583D41C94A91C7E, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		3498D0E0BFA40A07D06D3757 = {
+			isa = PBXNativeTarget;
+			name = WorkoutTimerPro;
+			productName = WorkoutTimerPro;
+			productReference = BFFBF2A199612106D2250B90;
+			productType = "com.apple.product-type.application";
+			buildConfigurationList = E438B2E84FEDAB91468F8145;
+			buildPhases = (CAC5FBB73CE6E5E106C3EB01, F0F77C03C25986AD29D3EF58, 6F60DE1F4326E526C1870B38, 8A1EED22144C3F04485A69EE, );
+			buildRules = ();
+			dependencies = (8CE3E71EF8635D2BF27913BB, );
+		};
+		74BACFD42AB35966EA453B97 = {
+			isa = PBXBuildFile;
+			fileRef = CB9BFAD16AC11C2FC8138A89;
+		};
+		6B2C1A2B631164B276319983 = {
+			isa = PBXBuildFile;
+			fileRef = 3CA6B40461D4F9E33ACA5A97;
+		};
+		9E46C6F6B9CFB12F822AD002 = {
+			isa = PBXBuildFile;
+			fileRef = 8C48D8AB153132805C86AC05;
+		};
+		A088F1E27E6A30843EC6112D = {
+			isa = PBXSourcesBuildPhase;
+			files = (74BACFD42AB35966EA453B97, 6B2C1A2B631164B276319983, 9E46C6F6B9CFB12F822AD002, );
+			buildActionMask = 2147483647;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0B597E370C094FCE0A6B8F40 = {
+			isa = PBXFrameworksBuildPhase;
+			files = ();
+			buildActionMask = 2147483647;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0CD32F1C1EB1F39E0973D0D1 = {
+			isa = PBXResourcesBuildPhase;
+			files = ();
+			buildActionMask = 2147483647;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D11875A69875DA514928DA3B = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = net.flyingmile.workouttimerpro.live;
+				INFOPLIST_FILE = "Live/Info.plist";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_VERSION = 5.0;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SKIP_INSTALL = YES;
+			};
+		};
+		A400020BF83B4F89526A769C = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = net.flyingmile.workouttimerpro.live;
+				INFOPLIST_FILE = "Live/Info.plist";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_VERSION = 5.0;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				SKIP_INSTALL = YES;
+			};
+		};
+		E567F7D880DDC4EF36ACCBE4 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (D11875A69875DA514928DA3B, A400020BF83B4F89526A769C, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AFC0F9AD6632FB04B2B3399E = {
+			isa = PBXNativeTarget;
+			name = WorkoutLive;
+			productName = WorkoutLive;
+			productReference = FB436492CE4359B9D526D9E9;
+			productType = "com.apple.product-type.app-extension";
+			buildConfigurationList = E567F7D880DDC4EF36ACCBE4;
+			buildPhases = (A088F1E27E6A30843EC6112D, 0B597E370C094FCE0A6B8F40, 0CD32F1C1EB1F39E0973D0D1, );
+			buildRules = ();
+			dependencies = ();
+		};
+		73EBF6644258C120893E685D = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				CLANG_ENABLE_MODULES = YES;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				ENABLE_TESTABILITY = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+			};
+		};
+		0B0C687DF8B6B8DC790B519C = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				CLANG_ENABLE_MODULES = YES;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+			};
+		};
+		A964DD4136F390AFDF0E5FBA = {
+			isa = XCConfigurationList;
+			buildConfigurations = (73EBF6644258C120893E685D, 0B0C687DF8B6B8DC790B519C, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		244210E48437B6556980A702 = {
+			isa = PBXProject;
+			buildConfigurationList = A964DD4136F390AFDF0E5FBA;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, );
+			mainGroup = AD936FCBED631FA67E05C3EA;
+			productRefGroup = 0A3E27B8CA818264D75C8D81;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (3498D0E0BFA40A07D06D3757, AFC0F9AD6632FB04B2B3399E, );
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+			};
+		};
+	};
+	rootObject = 244210E48437B6556980A702;
+}
