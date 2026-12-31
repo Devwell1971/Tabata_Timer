@@ -1,0 +1,23 @@
+name: Native iPhone checks
+on:
+  push:
+    branches: [feature/workout-timer-pro-ios]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise timeline and recovery
+        working-directory: ios
+        run: swiftc Shared/Engine.swift Tests/main.swift -o "$RUNNER_TEMP/check" && "$RUNNER_TEMP/check"
+      - name: Compile app and Live Activity
+        if: hashFiles('ios/WorkoutTimerPro.xcodeproj/project.pbxproj') != ''
+        working-directory: ios
+        run: xcodebuild -project WorkoutTimerPro.xcodeproj -scheme WorkoutTimerPro -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
