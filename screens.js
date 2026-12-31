@@ -101,10 +101,11 @@ function timerUI(){
  "<span class='timer-badge' id='timer-badge'>"+(phase==="ready"?"READY":phase.toUpperCase())+"</span>"+
  "<div class='timer-title' id='timer-title'>"+esc(label)+"</div><div class='timer-subtitle' id='timer-round'>"+esc(round)+"</div>"+
  "<div class='timer-ring'>"+svgRing()+"<div class='timer-ring-content'><div class='timer-count' id='timer-digits'>"+(mode==="basic"&&session?.direction==="up"?formatClock(snap.elapsed):formatClock(remain))+"</div><div class='phase-label' id='timer-phase'>"+(phase==="ready"?"READY":phase==="done"?"COMPLETE":phase==="setrest"?"SET BREAK":phase.toUpperCase())+"</div></div></div>"+
- "<div class='timer-controls'><button class='round-control' data-action='reset-timer' aria-label='Reset timer' title='Reset'>"+icon("reset")+"</button>"+
+ "<div class='timer-controls'>"+
  "<button class='round-control primary' id='timer-primary' data-action='"+doPrimary+"' aria-label='"+(doPrimary==="start"?"Start":doPrimary==="restart"?"Start again":doPrimary==="pause"?"Pause":"Resume")+"'>"+icon(pauseIcon)+"</button>"+
  "<button class='round-control' data-action='"+(session?.mode==="basic"?"lap":"skip")+"' "+(!session?"disabled":"")+" aria-label='"+(session?.mode==="basic"?"Record lap":"Skip interval")+"' title='"+(session?.mode==="basic"?"Lap":"Skip")+"' >"+icon(session?.mode==="basic"?"flag":"skip")+"</button>"+
  "<button class='round-control' data-action='focus-lock' "+(!session?"disabled":"")+" title='Focus lock' aria-label='Lock controls'>"+icon("lock")+"</button></div>"+
+ "<button type='button' class='timer-reset-button' data-action='reset-timer'>"+icon("reset")+" Reset timer</button>"+
  "<div class='timer-next'><span><span class='dot'></span><b>"+(mode==="basic"?"Elapsed time":"Up next")+"</b></span><span id='timer-next'>"+(mode==="basic"?formatClock(snap?snap.elapsed:0):esc(next||"Rest · "+formatClock(w.rest)))+"</span></div>"+
  (mode==="basic"?"<p class='muted-note' id='lap-text'>"+(session?.laps?.length?session.laps.length+" laps recorded":"Tap the flag to record a lap.")+(session?.mode==="basic"&&session.direction==="up"?" <button class=\'link-btn\' data-action=\'finish-basic\'>Finish &amp; save</button>":"")+"</p>":"<div class='round-dots' id='progress-dots' aria-hidden='true'>"+dots+"</div>")+
  "</div>";
@@ -200,7 +201,8 @@ function renderCoach(){
  "<section class='coach-page "+esc(kind)+"' id='coach-display'><div class='coach-round' id='coach-round'>"+(s?esc(s.round):"Your next session")+"</div><h2 id='coach-name'>"+esc(name)+"</h2><div class='coach-number' id='coach-digits'>"+(s?formatClock(s.remaining):"00:20")+"</div><div class='coach-label' id='coach-phase'>"+(s?kind.toUpperCase():"READY")+"</div><div class='coach-next' id='coach-next'>"+(s?"Next · "+esc(s.next):"Open a workout and press Start")+"</div><div class='coach-ops'>"+
  "<button class='btn btn-primary' data-action='"+(session?(session.running?"pause":"resume"):"quick-tabata")+"' id='coach-primary'>"+icon(session&&session.running?"pause":"play")+(session?(session.running?" Pause":" Resume"):" Start a Tabata")+"</button>"+
  "<button class='btn btn-secondary' data-action='skip' "+(!session||session.mode==="basic"?"disabled":"")+">"+icon("skip")+" Skip</button>"+
- "<button class='btn btn-secondary' data-action='focus-lock' "+(!session?"disabled":"")+">"+icon("lock")+" Focus lock</button></div></section>"+
+ "<button class='btn btn-secondary' data-action='focus-lock' "+(!session?"disabled":"")+">"+icon("lock")+" Focus lock</button>"+
+ "<button class='btn coach-reset-button' data-action='reset-timer' "+(!session?"disabled":"")+">"+icon("reset")+" Reset timer</button></div></section>"+
  "<p class='coach-note'>For a TV or projector, mirror your browser window. Fullscreen does not remotely synchronise another device.</p>";
 }
 function renderSettings(){
