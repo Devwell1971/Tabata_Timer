@@ -48,7 +48,9 @@ struct WorkoutTimerProApp: App {
         WindowGroup {
             Root().environmentObject(store)
                 .preferredColorScheme(store.options.theme == "Light" ? .light : store.options.theme == "Dark" ? .dark : nil)
-                .onChange(of: phase, initial: true) { _, value in store.foreground(value == .active) }
+                .onChange(of: phase, initial: true) { _, value in
+                    DispatchQueue.main.async { store.foreground(value == .active) }
+                }
         }
     }
 }
@@ -63,7 +65,6 @@ struct Root: View {
             NavigationStack { SettingsView() }.tabItem { Label("Settings", systemImage: "gearshape") }
         }
         .tint(.brand)
-        .onChange(of: store.options.theme) { _,_ in store.persist() }
         .fullScreenCover(isPresented: $store.showingTimer) { TimerScreen().environmentObject(store).tint(.brand) }
         .alert("Workout Timer Pro", isPresented: Binding(get: { store.message != nil && !store.showingTimer }, set: { if !$0 { store.message = nil } })) {
             Button("OK") { store.message = nil }

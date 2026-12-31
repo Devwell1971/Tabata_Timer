@@ -3,22 +3,6 @@ import AVFoundation
 import UserNotifications
 import ActivityKit
 
-enum Tone: String, CaseIterable, Codable {
-    case horn = "Long horn", beep = "Beep", chime = "Chime"
-    var file: String { "wtp-" + rawValue.lowercased().replacingOccurrences(of: " ", with: "-") + ".wav" }
-}
-
-struct Options: Codable {
-    var theme = "System"
-    var sound = true, voice = false, haptics = true, countdown = true, awake = true
-    var alerts = false, live = true
-    var tone: Tone = .horn
-    // Optional for decoding existing v1.0 settings.
-    var cueVolume: Double? = nil
-    var soundLevel: Float { Float(min(1, max(0, cueVolume ?? 0.65))) }
-    var speechLevel: Float { min(1, soundLevel * 1.6) }
-}
-
 @MainActor
 final class Cues: NSObject, AVAudioPlayerDelegate {
     private var player: AVAudioPlayer?
@@ -26,6 +10,14 @@ final class Cues: NSObject, AVAudioPlayerDelegate {
     private var pendingSpeech: (String, Float)?
     private var speechTask: Task<Void, Never>?
     private var generation = 0
+    // Audio-session activation/deactivation can block while iOS negotiates routing.
+    // Keep those calls on one background queue, independent of SwiftUI and playback state.
+    private let audioQueue = DispatchQueue(label: "net.flyingmile.workouttimerpro.audio-session", qos: .userInitiated)
+    private var sessionGeneration = 0
+    private var audioReady = false
+    private var activating = false
+    private var outputLatency: TimeInterval = 0
+    private var waitingPlayback: (() -> Void)?
     private var activity: Activity<WorkoutAttributes>?
     private lazy var centre = UNUserNotificationCenter.current()
     private var alertTask: Task<Void, Never>?
@@ -33,15 +25,45 @@ final class Cues: NSObject, AVAudioPlayerDelegate {
     var report: ((String) -> Void)?
 
     func activate() {
-        do {
+        guard !audioReady, !activating else { return }
+        activating = true
+        sessionGeneration += 1
+        let token = sessionGeneration
+        audioQueue.async {
             let audio = AVAudioSession.sharedInstance()
-            try audio.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-            try audio.setActive(true)
-        } catch { report?("Unable to activate workout audio. Check your audio output.") }
+            let success: Bool
+            let latency: TimeInterval
+            do {
+                try audio.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                try audio.setActive(true)
+                latency = audio.outputLatency
+                success = true
+            } catch {
+                success = false
+                latency = 0
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.sessionGeneration == token else { return }
+                self.activating = false
+                self.audioReady = success
+                self.outputLatency = latency
+                let action = self.waitingPlayback
+                self.waitingPlayback = nil
+                if success { action?() }
+                else { self.report?("Unable to activate workout audio. Check your audio output.") }
+            }
+        }
+    }
+
+    private func whenAudioReady(_ action: @escaping () -> Void) {
+        if audioReady { action(); return }
+        waitingPlayback = action
+        activate()
     }
 
     private func cancelPending() {
         generation += 1
+        waitingPlayback = nil
         speechTask?.cancel(); speechTask = nil; pendingSpeech = nil
         player?.stop(); player = nil
         speaker?.stopSpeaking(at: .immediate)
@@ -63,13 +85,19 @@ final class Cues: NSObject, AVAudioPlayerDelegate {
 
     func play(_ tone: Tone, volume: Float = 0.65) {
         cancelPending()
-        _ = startSound(tone, volume: volume)
+        guard volume > 0 else { return }
+        whenAudioReady { [weak self] in
+            _ = self?.startSound(tone, volume: volume)
+        }
     }
     func tick(options: Options) {
         // Very short phases never interrupt the transition horn or the words.
         guard player?.isPlaying != true, speaker?.isSpeaking != true,
-              pendingSpeech == nil, speechTask == nil else { return }
-        _ = startSound(.beep, volume: options.soundLevel)
+              pendingSpeech == nil, speechTask == nil, waitingPlayback == nil,
+              options.soundLevel > 0 else { return }
+        whenAudioReady { [weak self] in
+            _ = self?.startSound(.beep, volume: options.soundLevel)
+        }
     }
     private func speak(_ label: String, volume: Float) {
         guard volume > 0 else { return }
@@ -86,9 +114,18 @@ final class Cues: NSObject, AVAudioPlayerDelegate {
     func cue(_ label: String, options: Options) {
         if options.haptics { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
         cancelPending()
-        if options.voice && options.speechLevel > 0 { pendingSpeech = (label, options.speechLevel) }
-        if !options.sound || !startSound(options.tone, volume: options.soundLevel) {
-            if let pending = pendingSpeech { pendingSpeech = nil; speak(pending.0, volume: pending.1) }
+        let needsVoice = options.voice && options.speechLevel > 0
+        let needsSound = options.sound && options.soundLevel > 0
+        guard needsVoice || needsSound else { return }
+        whenAudioReady { [weak self] in
+            guard let self else { return }
+            if needsVoice { self.pendingSpeech = (label, options.speechLevel) }
+            if !needsSound || !self.startSound(options.tone, volume: options.soundLevel) {
+                if let pending = self.pendingSpeech {
+                    self.pendingSpeech = nil
+                    self.speak(pending.0, volume: pending.1)
+                }
+            }
         }
     }
 
@@ -113,7 +150,7 @@ final class Cues: NSObject, AVAudioPlayerDelegate {
         guard let pending = pendingSpeech else { return }
         pendingSpeech = nil
         let token = generation
-        let latency = max(0.06, min(0.5, AVAudioSession.sharedInstance().outputLatency + 0.04))
+        let latency = max(0.06, min(0.5, outputLatency + 0.04))
         speechTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(latency * 1_000_000_000))
             guard !Task.isCancelled, let self, self.generation == token else { return }
@@ -123,7 +160,14 @@ final class Cues: NSObject, AVAudioPlayerDelegate {
     }
     func stop() {
         cancelPending()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        let hadSession = audioReady || activating
+        sessionGeneration += 1
+        audioReady = false
+        activating = false
+        guard hadSession else { return }
+        audioQueue.async {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     func requestAlerts() async -> Bool {

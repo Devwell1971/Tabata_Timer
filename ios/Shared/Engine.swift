@@ -1,5 +1,29 @@
 import Foundation
 
+enum Tone: String, CaseIterable, Codable {
+    case horn = "Long horn", beep = "Beep", chime = "Chime"
+    var file: String { "wtp-" + rawValue.lowercased().replacingOccurrences(of: " ", with: "-") + ".wav" }
+}
+
+struct Options: Codable {
+    var theme = "System"
+    var sound = true, voice = true, haptics = true, countdown = true, awake = true
+    var alerts = false, live = true
+    var tone: Tone = .horn
+    // Optional for decoding existing v1.0 settings.
+    var cueVolume: Double? = nil
+    // Missing in older builds: enable the new default once, then retain the user's choice.
+    var voiceDefaultApplied: Bool? = true
+    mutating func applyVoiceDefaultIfNeeded() {
+        guard voiceDefaultApplied != true else { return }
+        voice = true
+        voiceDefaultApplied = true
+    }
+    var soundLevel: Float { Float(min(1, max(0, cueVolume ?? 0.65))) }
+    var speechLevel: Float { min(1, soundLevel * 1.6) }
+}
+
+
 enum Kind: String, CaseIterable, Codable, Identifiable {
     case basic = "Basic Timer", stopwatch = "Stopwatch", tabata = "Tabata", hiit = "HIIT"
     case emom = "EMOM", custom = "Custom intervals", circuit = "Circuit", run = "Run / Walk", amrap = "AMRAP"

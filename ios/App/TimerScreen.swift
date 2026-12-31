@@ -74,7 +74,9 @@ struct TimerScreen: View {
                 Button("OK") { store.message = nil }
             } message: { Text(store.message ?? "") }
         }.interactiveDismissDisabled()
-        .onReceive(ticker) { _ in store.tick() }
+        .onReceive(ticker) { _ in
+            DispatchQueue.main.async { store.tick() }
+        }
     }
 
     private func landscape(_ s: Session) -> some View {

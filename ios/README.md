@@ -1,6 +1,6 @@
 # Workout Timer Pro by Flexibeast
 
-Version 1.01 (build 2). Native SwiftUI iPhone project, iOS 17 or later. The app and its Live Activity use Apple frameworks. There are no package downloads, API keys, logins or server services. The website in the repository root can be developed separately.
+Version 1.01 (build 3). Native SwiftUI iPhone project, iOS 17 or later. The app and its Live Activity use Apple frameworks. There are no package downloads, API keys, logins or server services. The website in the repository root can be developed separately.
 
 ## Open on a Mac
 
@@ -13,6 +13,8 @@ Version 1.01 (build 2). Native SwiftUI iPhone project, iOS 17 or later. The app 
 The in-app name is Workout Timer Pro by Flexibeast. Proposed App Store fields are “Workout Timer Pro” and “by Flexibeast”. No name reservation, signing identity or store record is included.
 
 ## Version 1.01 review
+
+Build 3: Voice coach defaults to on, including a one-time migration from older settings; subsequent changes are retained. Audio-session setup and teardown run on a serial background queue, with playback awaiting activation. Lifecycle and timer updates are deferred out of SwiftUI's view transaction.
 
 - Home shows outlined typed quick-time cards instead of the hero image. Add any timer type, edit via its pencil, or open All saved times. Existing saved workouts/history/settings are retained on upgrade. There is no fixed preset-count limit.
 - On a timer, tap the dial or Set time for the numeric keyboard and 15/30/45/60-second choices. Tap Work, Rest or Rounds for direct editing; editing the configured interval plan is available before you start. Basic countdown adjustment buttons remain available during the timer.

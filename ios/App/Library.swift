@@ -402,7 +402,7 @@ struct SettingsView: View {
                             Text("Tap the timer to enter time with the number pad; choose 15, 30, 45 or 60 seconds and adjust by 15 seconds.")
                             Text("Landscape display shows just the time and workout state.")
                             Text("Larger Work, Rest and Rounds controls; Discover FlexiBeast in Settings.")
-                            Text("Louder voice announcements play after the alert sound finishes.")
+                            Text("Voice coach is on by default, with louder announcements after the alert sound finishes.")
                         }
                         Section("1.0 · First iPhone build") {
                             Text("Countdown, stopwatch and lap splits")
@@ -418,7 +418,7 @@ struct SettingsView: View {
                             .padding()
                     }.navigationTitle("Privacy")
                 }
-                Text("Version 1.01 · Build 2").foregroundStyle(.secondary)
+                Text("Version 1.01 · Build 3").foregroundStyle(.secondary)
             }
         }.navigationTitle("Settings")
     }

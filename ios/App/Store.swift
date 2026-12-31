@@ -22,6 +22,7 @@ struct TrainingData: Codable {
         library = try c.decodeIfPresent([Workout].self, forKey: .library) ?? []
         history = try c.decodeIfPresent([ResultEntry].self, forKey: .history) ?? []
         options = try c.decodeIfPresent(Options.self, forKey: .options) ?? Options()
+        options.applyVoiceDefaultIfNeeded()
         session = try c.decodeIfPresent(Session.self, forKey: .session)
         // Missing field is an existing v1.0 installation; never replace its history or library.
         quickTimes = try c.decodeIfPresent([Workout].self, forKey: .quickTimes) ?? Workout.defaultQuickTimes
@@ -45,7 +46,9 @@ final class Store: ObservableObject {
         #if DEBUG
         print("[WorkoutTimer] Initialising workout data")
         #endif
-        cues.report = { [weak self] in self?.message = $0 }
+        cues.report = { [weak self] message in
+            DispatchQueue.main.async { [weak self] in self?.message = message }
+        }
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             if FileManager.default.fileExists(atPath: file.path) {
@@ -63,7 +66,11 @@ final class Store: ObservableObject {
     func persist() {
         guard writable else { return }
         do { try JSONEncoder().encode(data).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
-        catch { message = "Unable to save training data. Check available storage." }
+        catch {
+            DispatchQueue.main.async { [weak self] in
+                self?.message = "Unable to save training data. Check available storage."
+            }
+        }
     }
     func saveWorkout(_ workout: Workout) {
         if let i = data.library.firstIndex(where: { $0.id == workout.id }) { data.library[i] = workout }

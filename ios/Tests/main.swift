@@ -51,4 +51,15 @@ emom.setField(.rest, value: 15); precondition(emom.work == 45 && emom.rest == 15
 var short = Workout.preset(.basic)
 short.setField(.countdown, value: 0); precondition(short.work == 1)
 short.setField(.countdown, value: 100000); precondition(short.work == 86400)
-print("Timer and quick-time checks passed")
+// Default-on voice and one-time migration, without losing other legacy preferences.
+precondition(Options().voice)
+let oldSettings = Data(#"{"theme":"Dark","sound":false,"voice":false,"haptics":true,"countdown":true,"awake":true,"alerts":false,"live":true,"tone":"Long horn"}"#.utf8)
+var settings = try JSONDecoder().decode(Options.self, from: oldSettings)
+precondition(settings.voiceDefaultApplied == nil)
+settings.applyVoiceDefaultIfNeeded()
+precondition(settings.voice && settings.theme == "Dark" && !settings.sound)
+settings.voice = false
+var savedSettings = try JSONDecoder().decode(Options.self, from: JSONEncoder().encode(settings))
+savedSettings.applyVoiceDefaultIfNeeded()
+precondition(!savedSettings.voice && savedSettings.voiceDefaultApplied == true)
+print("Timer, quick-time and voice-default checks passed")
