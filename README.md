@@ -1,4 +1,4 @@
-# Tempo Fit — Web Edition
+# Workout Timer Pro by FlexiBeast — Web Edition
 
 A responsive, self-contained workout timer web app inspired by a native iOS design concept. Built in plain HTML, CSS and JavaScript modules. No backend, build tools, React, ads or third-party JavaScript.
 

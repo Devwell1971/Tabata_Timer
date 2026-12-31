@@ -3,12 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7f7fa">
-  <meta name="description" content="Tempo Fit: beautiful, powerful workout timers, Tabata intervals, HIIT and custom training.">
+  <meta name="theme-color" content="#f8f7ff">
+  <meta name="description" content="Workout Timer Pro by FlexiBeast. Time your Tabata, HIIT, EMOM and custom intervals.">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <script>
+    try {
+      const theme=JSON.parse(localStorage.getItem("tempo-fit-web-v1"))?.settings?.theme;
+      if(theme==="dark" || (theme==="system" && matchMedia("(prefers-color-scheme: dark)").matches))
+        document.documentElement.classList.add("dark-mode");
+    } catch {}
+  </script>
   <link rel="stylesheet" href="./styles.css">
-  <title>Tempo Fit — Interval training, elevated.</title>
+  <title>Workout Timer Pro by FlexiBeast</title>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true" focusable="false">
@@ -45,44 +53,49 @@
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 22V4m0 0c7-4 7 4 15 0v11c-8 4-8-4-15 0"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="m7 17 10-10 3 3-10 10H7zM15 9l3 3"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7v1"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path fill="currentColor" d="M14 2 4 14h7l-1 8 10-12h-7z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.3M3 12h.3M3 19h.3"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M2 5h4m4 0h12M2 12h12m4 0h4M2 19h5m4 0h11"/><circle cx="8" cy="5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="19" r="2"/></symbol>
+  <symbol id="i-weight" viewBox="0 0 24 24"><path d="M2 10v4m3-8v12m3-9v6m0-3h8m0-3v6m3-9v12m3-8v4"/></symbol>
 </svg>
 <div id="app" class="app-shell">
   <aside class="sidebar" aria-label="Primary navigation">
-    <a href="#home" class="brand" id="brand-home" aria-label="Tempo Fit home">
-      <span class="brandmark"><span></span><span></span><span></span><span></span></span>
-      <span class="brandwords"><strong>Tempo Fit</strong><small>INTERVAL TRAINING</small></span>
-    </a>
     <div class="side-caption">MENU</div>
     <nav id="side-nav" class="side-links" aria-label="Main">
       <button type="button" data-nav="home" class="side-link active"><svg><use href="#i-home"/></svg> Home</button>
       <button type="button" data-nav="timers" class="side-link"><svg><use href="#i-clock"/></svg> Timers</button>
-      <button type="button" data-nav="workouts" class="side-link"><svg><use href="#i-layers"/></svg> Workouts</button>
-      <button type="button" data-nav="stats" class="side-link"><svg><use href="#i-chart"/></svg> Insights</button>
+      <button type="button" data-nav="workouts" class="side-link"><svg><use href="#i-weight"/></svg> Workouts</button>
+      <button type="button" data-nav="stats" class="side-link"><svg><use href="#i-chart"/></svg> Stats</button>
       <button type="button" data-nav="coach" class="side-link"><svg><use href="#i-users"/></svg> Coach display</button>
       <button type="button" data-nav="settings" class="side-link"><svg><use href="#i-settings"/></svg> Settings</button>
     </nav>
     <div class="sidebar-spacer"></div>
-    <div class="side-promo"><span class="promo-icon">✦</span><strong>Make every second count.</strong><p>Simple to start. Powerful enough to make your own.</p><button data-action="quick-tabata">Start a Tabata <svg><use href="#i-chevron"/></svg></button></div>
-    <div class="side-version">TEMPO FIT WEB · v1.0</div>
+    <div class="side-version">Workout Timer Pro · v2.0</div>
   </aside>
   <div class="workspace">
     <header class="topbar">
-      <div class="topbar-mobile-brand"><span class="brandmark mini"><span></span><span></span><span></span><span></span></span><strong>Tempo Fit</strong></div>
-      <div class="top-breadcrumb" id="breadcrumb">Your training space <span>/</span> Home</div>
-      <div class="top-actions"><span class="top-pill"><span class="online-dot"></span> READY TO TRAIN</span><button class="avatar" title="Settings" data-nav="settings" aria-label="Settings">TF</button></div>
+      <button class="brand" data-nav="home" aria-label="Workout Timer Pro by FlexiBeast home"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" class="logo" aria-hidden="true">
+ <defs>
+  <linearGradient id="case" x2=".85" y2="1"><stop stop-color="#351278"/><stop offset=".45" stop-color="#110939"/><stop offset="1" stop-color="#040925"/></linearGradient>
+  <linearGradient id="rim" x1="0" y1=".73" x2="1" y2=".27"><stop stop-color="#7623ff"/><stop offset=".36" stop-color="#ba40ff"/><stop offset=".6" stop-color="#495cff"/><stop offset="1" stop-color="#00eeff"/></linearGradient>
+ </defs>
+<rect x="49" y="1" width="30" height="13" rx="5" fill="#6430fa"/>
+<path d="M64 12v8" stroke="#6430fa" stroke-width="12"/>
+<circle cx="64" cy="72" r="49" fill="url(#case)" stroke="url(#rim)" stroke-width="13"/>
+<path fill="white" stroke="none" d="M51 54q0-6 6-3l29 17q6 4 0 8L57 93q-6 3-6-3z"/></svg><span><strong>Workout Timer <em>Pro</em></strong><small>by Flexi<span>Beast</span></small></span></button>
+      <div class="top-actions"><button class="icon-btn" data-action="theme" aria-label="Switch theme"></button></div>
     </header>
     <main id="view" class="main-content" tabindex="-1">
       <section class="loading-state"><div class="loading-ring"></div><p>Loading your training space…</p></section>
     </main>
-    <footer class="page-footer"><span>Tempo Fit · Built to move with you.</span><span>All training data stays in this browser.</span></footer>
+    <footer class="page-footer"><span>Workout Timer Pro by FlexiBeast</span><span>All training data stays in this browser.</span></footer>
   </div>
 </div>
 <div id="mini-player" class="mini-player" hidden></div>
 <nav class="mobile-nav" aria-label="Mobile navigation">
   <button data-nav="home" class="active"><svg><use href="#i-home"/></svg><span>Home</span></button>
-  <button data-nav="timers"><svg><use href="#i-clock"/></svg><span>Timers</span></button>
-  <button data-nav="workouts"><svg><use href="#i-layers"/></svg><span>Workouts</span></button>
-  <button data-nav="stats"><svg><use href="#i-chart"/></svg><span>Insights</span></button>
+  <button data-nav="workouts"><svg><use href="#i-weight"/></svg><span>Workouts</span></button>
+  <button data-nav="stats"><svg><use href="#i-chart"/></svg><span>Stats</span></button>
   <button data-nav="settings"><svg><use href="#i-settings"/></svg><span>Settings</span></button>
 </nav>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

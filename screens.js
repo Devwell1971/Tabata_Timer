@@ -26,47 +26,56 @@ function load(){
 const data=load();
 const state={view:"home",libraryFilter:"all",selected:normalizeWorkout(presets[0]),basicDuration:300,basicDirection:"down",builder:null,builderEditId:null,toastTimer:0,focus:false,mini:false,tab:"",imported:null};
 let session=null,clockInterval=null,audioCtx=null,wakeLock=null,unlockTimer=0;
-const titleFor={home:"Home",timers:"Timers",workouts:"Workouts",builder:"Workout builder",stats:"Insights",settings:"Settings",coach:"Coach display"};
+const titleFor={home:"Home",timers:"Timers",workouts:"Workouts",builder:"Workout builder",stats:"Stats",settings:"Settings",coach:"Coach display"};
 const allWorkouts=()=>[...presets,...data.custom];
 const byId=id=>allWorkouts().find(w=>w.id===id);
 const isFavorite=id=>data.favorites.includes(id);
 const persist=()=>{try{localStorage.setItem(STORE,JSON.stringify(data))}catch{toast("Browser storage unavailable; changes may not persist.")}};
 function toast(msg){const e=$("#toast");if(!e)return;e.textContent=msg;e.hidden=false;clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>{e.hidden=true},3500)}
-function applyTheme(){const dark=data.settings.theme==="dark"||(data.settings.theme==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark-mode",dark);document.documentElement.classList.toggle("large-text",!!data.settings.largeType)}
-function nav(view){if(!titleFor[view])view="home";state.view=view;state.focus=false;closeDialog();history.replaceState(null,"","#"+view);render();window.scrollTo({top:0,behavior:"auto"})}
+function applyTheme(){const dark=data.settings.theme==="dark"||(data.settings.theme==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark-mode",dark);document.documentElement.classList.toggle("large-text",!!data.settings.largeType);
+ document.querySelector('meta[name="theme-color"]').content=dark?"#0c0c1d":"#f8f7ff";
+ const switcher=$('[data-action="theme"]');
+ switcher.innerHTML=icon(dark?"sun":"moon");
+ switcher.setAttribute("aria-label",dark?"Use light mode":"Use dark mode");
+}
+function nav(view){if(!titleFor[view])view="home";if(view!=="coach"&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});state.view=view;state.focus=false;closeDialog();history.replaceState(null,"","#"+view);render();window.scrollTo({top:0,behavior:"auto"})}
 function header(eyebrow,title,subtitle,right=""){return "<div class='heading-row'><div><p class='eyebrow'>"+esc(eyebrow)+"</p><h1>"+esc(title)+"</h1>"+(subtitle?"<p class='lead'>"+esc(subtitle)+"</p>":"")+"</div>"+right+"</div>"}
 function section(title,action="",actionName=""){return "<div class='section-title'><h2>"+esc(title)+"</h2>"+(action?"<button class='link' data-action='"+esc(actionName)+"'>"+esc(action)+" →</button>":"")+"</div>"}
-function tile(title,subtitle,color,ic,action,id="",wide=false){return "<button class='quick-card"+(wide?" wide":"")+"' data-action='"+action+"' "+(id?attrs("id",id):"")+"><span class='quick-icon "+color+"'>"+icon(ic)+"</span><span><strong>"+esc(title)+"</strong><small style='display:block'>"+esc(subtitle)+"</small></span>"+icon("chevron","arrow")+"</button>"}
+function tile(title,subtitle,color,ic,action,id="",wide=false){return "<button class='quick-card "+color+(wide?" wide":"")+"' data-action='"+action+"' "+(id?attrs("id",id):"")+"><span class='quick-icon "+color+"'>"+icon(ic)+"</span><span><strong>"+esc(title)+"</strong><small style='display:block'>"+esc(subtitle)+"</small></span>"+icon("chevron","arrow")+"</button>"}
 function numberField(label,name,value,min,max,unit="sec"){return "<div class='field'><label for='"+name+"'>"+esc(label)+"</label><input class='input' type='number' id='"+name+"' name='"+name+"' min='"+min+"' max='"+max+"' step='1' inputmode='numeric' value='"+esc(value)+"'><small class='input-help'>"+esc(unit)+"</small></div>"}
 function choice(value,label,selected){return "<option value='"+esc(value)+"'"+(value===selected?" selected":"")+">"+esc(label)+"</option>"}
-function toggle(name,title,sub,checked,setting=true){return "<div class='switch-row'><div><strong>"+esc(title)+"</strong>"+(sub?"<p>"+esc(sub)+"</p>":"")+"</div><label class='switch'><input type='checkbox' "+(setting?attrs("setting",name):attrs("local-toggle",name))+(checked?" checked":"")+" aria-label='"+esc(title)+"'><span></span></label></div>"}
-function navActive(){ $$("[data-nav]").forEach(el=>{const active=el.getAttribute("data-nav")===state.view;el.classList.toggle("active",active);if(active)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current")});const b=$("#breadcrumb");if(b)b.innerHTML="Your training space <span>/</span> "+esc(titleFor[state.view]||"Home")}
+function toggle(name,title,sub,checked,setting=true){return "<div class='switch-row'><div><strong>"+(title==="Sound"?icon("sound")+" ":"")+esc(title)+"</strong>"+(sub?"<p>"+esc(sub)+"</p>":"")+"</div><label class='switch'><input type='checkbox' "+(setting?attrs("setting",name):attrs("local-toggle",name))+(checked?" checked":"")+" aria-label='"+esc(title)+"'><span></span></label></div>"}
+function navActive(){ $$("[data-nav]").forEach(el=>{const active=el.getAttribute("data-nav")===state.view;el.classList.toggle("active",active);if(active)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current")});}
 function shortWork(w){return formatTime(w.work)+" work · "+formatTime(w.rest)+" rest · "+w.rounds+" rounds"}
 function latest(){return data.history.slice(0,3)}
 function colorFor(type){return type==="hiit"?"peach":type==="tabata"?"red":type==="emom"?"blue":type==="circuit"?"purple":type==="runwalk"?"green":"peach"}
-function iconFor(type){return type==="hiit"?"flame":type==="tabata"?"layers":type==="emom"?"clock":type==="runwalk"?"activity":type==="circuit"?"activity":type==="basic"?"clock":"settings"}
+function iconFor(type){return type==="hiit"?"bolt":type==="tabata"?"layers":type==="emom"?"list":type==="runwalk"?"activity":type==="circuit"?"activity":type==="basic"?"clock":"settings"}
 function renderHome(){
  const s=computeStats(data.history);
  let latestRows=latest().map(x=>"<button class='recent-workout' data-action='history-detail' "+attrs("id",x.id)+">"+pill(iconFor(x.type),colorFor(x.type))+"<span><strong>"+esc(x.name)+"</strong><small>"+new Date(x.endedAt).toLocaleDateString()+" · "+formatTime(x.duration)+"</small></span>"+icon("chevron","end-arrow")+"</button>").join("");
  if(!latestRows)latestRows="<div class='empty-state' style='padding:25px'><p>Your completed sessions will appear here.</p></div>";
- return header("YOUR TRAINING SPACE","Ready when you are.","Everything you need for a stronger session.")+
- "<div class='home-grid'><div class='home-left'>"+
- "<div class='hero'><div class='hero-copy'><p class='kicker'>YOUR TIME. YOUR TRAINING.</p><h2>Train with purpose.<br>Finish with pride.</h2><p>From a five-minute warm-up to your toughest interval session.</p><button class='hero-button' data-action='quick-tabata'>Start a classic Tabata →</button></div><div class='hero-art' aria-hidden='true'>20<small>/10</small></div></div>"+
- "<section>"+section("Quick start","All timers","timers")+"<div class='quick-grid'>"+
- tile("Basic Timer","Count up, down and log laps","peach","clock","basic")+
- tile("Tabata","20s work · 10s rest · 8 rounds","red","layers","preset","tabata-classic")+
- tile("HIIT","Powerful work / rest intervals","blue","flame","preset","hiit-burner")+
- tile("EMOM","Every minute on the minute","purple","clock","preset","emom-strength")+
- tile("Build your own","Create a workout that's exactly yours","green","settings","new-workout","",true)+
- "</div></section></div><div class='home-right'><section class='card daily-card'><div class='daily-top'><span class='daily-emoji'>"+icon("flame")+"</span><div><h3>Momentum matters</h3><p>Every session is progress.</p></div></div><div class='mini-stats'><div class='mini-stat'><b>"+s.streak+"</b><small>Day streak</small></div><div class='mini-stat'><b>"+s.sessions+"</b><small>Sessions completed</small></div><div class='mini-stat'><b>"+formatTime(s.totalSec)+"</b><small>Training time</small></div><div class='mini-stat'><b>"+data.custom.length+"</b><small>Custom workouts</small></div></div></section>"+
- "<section class='card' style='overflow:hidden'><div class='section-title' style='padding:19px 16px 6px;margin:0'><h3>Recent activity</h3><button class='link' data-action='stats'>See all →</button></div>"+latestRows+"</section>"+
- "<section class='card card-pad' style='background:linear-gradient(135deg,#fff7f2,#ffffff)'><div class='daily-top'>"+pill("heart","red")+"<div><h3>Make it yours</h3><p>Save and share your favourite intervals.</p></div></div><button style='margin-top:17px' class='btn btn-small btn-primary' data-action='new-workout'>Create a workout "+icon("plus")+"</button></section></div></div>";
+ return `<div class="home-grid"><div class="home-left">
+ <section class="hero"><h2>Ready<br>to train?</h2></section>
+ <section><div class="section-title"><h2>Quick start</h2><button class="link" data-nav="timers">All timers ${icon("chevron")}</button></div>
+ <div class="quick-grid">
+ ${tile("Basic Timer","Countdown or stopwatch","purple","clock","basic")}
+ ${tile("Tabata","20s work · 10s rest","red","layers","preset","tabata-classic")}
+ ${tile("HIIT","40s work · 20s rest","peach","bolt","preset","hiit-burner")}
+ ${tile("EMOM","Every minute on the minute","blue","list","preset","emom-strength")}
+ ${tile("Custom intervals","Build your own workout","purple","sliders","new-workout","",true)}
+ </div></section></div>
+ <div class="home-right">
+ <section class="card"><div class="section-title"><h2>Training stats</h2><button class="link" data-action="stats">View stats ${icon("chevron")}</button></div>
+ <div class="mini-stats">${[[s.streak,"Day streak"],[s.sessions,"Sessions"],[formatTime(s.totalSec),"Training time"],[data.custom.length,"Custom workouts"]].map(([num,label])=>`<div><b>${num}</b><small>${label}</small></div>`).join("")}</div></section>
+ <section class="card fast"><div class="workout-head">${pill("layers","red")}<div><h3>Tabata Classic</h3><small>20s work · 10s rest · 8 rounds</small></div></div>
+ <button class="btn btn-primary" data-action="quick-tabata">${icon("play")} Start Tabata</button></section>
+ <section class="card"><h3>Recent activity</h3>${latestRows}</section></div></div>`;
 }
 function renderTabs(){
  return "<div class='pilltabs' role='group' aria-label='Timer type'>"+
  ["basic","tabata","hiit","emom","custom"].map(k=>"<button type='button' class='"+(state.tab===k?"active":"")+"' data-action='timer-tab' "+attrs("id",k)+">"+({basic:"Basic",tabata:"Tabata",hiit:"HIIT",emom:"EMOM",custom:"Custom"}[k])+"</button>").join("")+"</div>";
 }
-function svgRing(){return "<svg viewBox='0 0 240 240' aria-hidden='true'><circle class='ring-bg' cx='120' cy='120' r='105' fill='none'/><circle class='ring-fill' id='ring-fill' cx='120' cy='120' r='105' fill='none' stroke-dasharray='659.73' stroke-dashoffset='0'/></svg>"}
+function svgRing(){return "<svg viewBox='0 0 240 240' aria-hidden='true'><defs><linearGradient id='progress' x1='0' y1='1' x2='1' y2='0'><stop class='start-stop'/><stop offset='.52' class='mid-stop'/><stop offset='1' class='end-stop'/></linearGradient></defs><circle class='ring-bg' cx='120' cy='120' r='105' fill='none'/><circle class='ring-fill' id='ring-fill' cx='120' cy='120' r='105' fill='none' stroke-dasharray='659.73' stroke-dashoffset='0'/></svg>"}
 function viewSnapshot(){
  if(!session)return null;
  const elapsed=session.running?(performance.now()-session.origin)/1000:session.elapsed;
@@ -78,49 +87,57 @@ function viewSnapshot(){
  const idx=segmentAt(session.plan.segments,elapsed),done=idx>=session.plan.segments.length;
  const seg=done?session.plan.segments[session.plan.segments.length-1]:session.plan.segments[Math.max(0,idx)];
  const next=done?null:session.plan.segments[idx+1];
- return {index:idx,elapsed,remaining:done?0:Math.max(0,seg.end-elapsed),progress:done?0:Math.max(0,Math.min(1,(seg.end-elapsed)/seg.seconds)),label:done?"Well done!":seg.label,kind:done?"done":seg.kind,round:done?"Session complete":(seg.set?"Set "+seg.set+"/"+session.plan.workout.sets+" · Round "+seg.round+"/"+session.plan.workout.rounds:"Get ready"),next:next?next.label:"Finished",nextSeconds:next?next.seconds:0,done};
+ return {index:idx,elapsed,remaining:done?0:Math.max(0,seg.end-elapsed),progress:done?0:Math.max(0,Math.min(1,(seg.end-elapsed)/seg.seconds)),label:done?"Well done!":seg.label,kind:done?"done":seg.kind,round:done?"Session complete":seg.set?((session.plan.workout.sets>1?`Set ${seg.set}/${session.plan.workout.sets} · `:"")+`Round ${seg.round} of ${session.plan.workout.rounds}`):seg.label,next:next?next.label:"Finished",nextSeconds:next?next.seconds:0,done};
 }
 function timerUI(){
- const snap=viewSnapshot();
- const w=state.selected;
- const mode=session?session.mode:(state.tab==="basic"?"basic":"workout");
- const running=session&&(session.running||session.elapsed>0);
- const phase=snap?snap.kind:"ready";
- const label=snap?snap.label:(mode==="basic"?"Your timer":w.name);
- const remain=snap?snap.remaining:(mode==="basic"?state.basicDuration:w.work);
- const round=snap?snap.round:(mode==="basic"?"Count "+state.basicDirection:"Ready · "+w.rounds+" rounds");
- const next=snap?snap.next:(mode==="basic"?"":"Next: "+(w.rest?"Rest":"Finish"));
- const progress=snap?snap.progress:1;
- const offset=(659.73*(1-progress)).toFixed(2);
- const sub=mode==="basic"?"Flexible countdown or stopwatch":shortWork(w);
- const pauseIcon= session&&session.running?"pause":"play";
- const doPrimary=session?(snap?.done?"restart":session.running?"pause":"resume"):"start";
- let dots="";
- if(mode!=="basic"){const total=w.rounds;for(let i=0;i<Math.min(total,20);i++){const current=snap&&session?.mode==="workout"?session.plan.segments[Math.min(snap.index,session.plan.segments.length-1)]?.round||0:0;dots+="<span class='"+(current>i?"filled":"")+"'></span>"}}
- return "<div class='timer-surface card "+esc(phase)+"' id='timer-surface'>"+
- "<span class='timer-badge' id='timer-badge'>"+(phase==="ready"?"READY":phase.toUpperCase())+"</span>"+
- "<div class='timer-title' id='timer-title'>"+esc(label)+"</div><div class='timer-subtitle' id='timer-round'>"+esc(round)+"</div>"+
- "<div class='timer-ring'>"+svgRing()+"<div class='timer-ring-content'><div class='timer-count' id='timer-digits'>"+(mode==="basic"&&session?.direction==="up"?formatClock(snap.elapsed):formatClock(remain))+"</div><div class='phase-label' id='timer-phase'>"+(phase==="ready"?"READY":phase==="done"?"COMPLETE":phase==="setrest"?"SET BREAK":phase.toUpperCase())+"</div></div></div>"+
- "<div class='timer-controls'>"+
- "<button class='round-control primary' id='timer-primary' data-action='"+doPrimary+"' aria-label='"+(doPrimary==="start"?"Start":doPrimary==="restart"?"Start again":doPrimary==="pause"?"Pause":"Resume")+"'>"+icon(pauseIcon)+"</button>"+
- "<button class='round-control' data-action='"+(session?.mode==="basic"?"lap":"skip")+"' "+(!session?"disabled":"")+" aria-label='"+(session?.mode==="basic"?"Record lap":"Skip interval")+"' title='"+(session?.mode==="basic"?"Lap":"Skip")+"' >"+icon(session?.mode==="basic"?"flag":"skip")+"</button>"+
- "<button class='round-control' data-action='focus-lock' "+(!session?"disabled":"")+" title='Focus lock' aria-label='Lock controls'>"+icon("lock")+"</button></div>"+
- "<button type='button' class='timer-reset-button' data-action='reset-timer'>"+icon("reset")+" Reset timer</button>"+
- "<div class='timer-next'><span><span class='dot'></span><b>"+(mode==="basic"?"Elapsed time":"Up next")+"</b></span><span id='timer-next'>"+(mode==="basic"?formatClock(snap?snap.elapsed:0):esc(next||"Rest · "+formatClock(w.rest)))+"</span></div>"+
- (mode==="basic"?"<p class='muted-note' id='lap-text'>"+(session?.laps?.length?session.laps.length+" laps recorded":"Tap the flag to record a lap.")+(session?.mode==="basic"&&session.direction==="up"?" <button class=\'link-btn\' data-action=\'finish-basic\'>Finish &amp; save</button>":"")+"</p>":"<div class='round-dots' id='progress-dots' aria-hidden='true'>"+dots+"</div>")+
- "</div>";
+ const snap=viewSnapshot(), w=state.selected, basic=state.tab==="basic", up=state.basicDirection==="up";
+ const plan=basic?null:session?.plan||compileWorkout(w);
+ const seg=plan?.segments[snap?.index||0], next=plan?.segments[(snap?.index||0)+1];
+ const phase=snap?.kind||"ready";
+ const value=basic?(up?Math.floor(snap?.elapsed||0):snap?.remaining??state.basicDuration):snap?.remaining??seg.seconds;
+ const primary=!session?"start":snap.done?"restart":session.running?"pause":"resume";
+ const current=snap?.done||phase==="cooldown"?w.rounds:seg?.round||0;
+ const dots=Array.from({length:Math.min(w.rounds,20)},(_,i)=>`<span class="${i<Math.ceil(current*Math.min(20,w.rounds)/w.rounds)?"filled":""}"></span>`).join("");
+ const phaseName={warmup:"Warm up",cooldown:"Cool down",setrest:"Set break",done:"Complete"}[phase]||phase;
+ const exercise=!session&&seg?.kind==="warmup"?"Warm up":seg&&["work","rest"].includes(phase)&&seg.label.toLowerCase()!==phase?seg.label:"";
+ return `<div class="timer-surface ${phase}" data-kind="${basic?"basic":"interval"}" id="timer-surface">
+ ${basic?`<div class="pilltabs direction">${["down","up"].map(v=>`<button data-action="basic-direction" data-id="${v}" class="${state.basicDirection===v?"active":""}">Count ${v}</button>`).join("")}</div>`:
+ `<div class="timer-subtitle" id="timer-round">${esc(snap?.round||(w.warmup?"Get ready":`Round 1 of ${w.rounds}`))}</div>
+ <div class="round-dots" id="progress-dots" aria-hidden="true">${dots}</div>`}
+ <div class="timer-ring">${svgRing()}<div class="timer-ring-content">
+ <div id="timer-title">${esc(exercise)}</div>
+ <div class="timer-count" id="timer-digits" data-long="${value>5999}">${formatClock(value)}</div>
+ <div class="phase-label" id="timer-phase">${phaseName.toUpperCase()}</div></div></div>
+ ${basic?(!session&&!up?`<div class="adjust">${[-60,60,300].map(v=>`<button data-action="adjust" data-id="${v}">${v>0?"+":"−"}${Math.abs(v/60)} min</button>`).join("")}</div>`:""):
+ `<div class="timer-next ${next?.kind||""}"><span>${next?`Next: ${esc(next.label)}`:snap?.done?"Workout complete":"Final interval"}</span><b id="timer-next">${next?formatClock(next.seconds):""}</b></div>`}
+ <button class="btn btn-primary" id="timer-primary" data-action="${primary}">${icon(primary==="pause"?"pause":"play")} ${{start:"Start",pause:"Pause",resume:"Resume",restart:"Start again"}[primary]}</button>
+ <div class="timer-controls">
+ <button class="btn timer-reset-button" data-action="reset-timer" aria-label="Reset timer">${icon("reset")} Reset</button>
+ ${session&&!snap.done?`<button class="btn" data-action="${basic?"lap":"skip"}">${icon(basic?"flag":"skip")} ${basic?"Lap":"Skip"}</button>`:""}
+ </div>
+ ${basic&&session?`<div class="lap-row"><span>${session.laps.length} laps</span>${up?'<button class="link" data-action="finish-basic">Finish &amp; save</button>':'<span>Elapsed <b id="elapsed"></b></span>'}</div>`:""}
+ ${basic?toggle("sound","Sound","",data.settings.sound):""}
+ <div class="tools">
+ ${!session&&(!basic||!up)?`<button class="link" data-action="setup">${icon("sliders")} ${basic?"Set duration":"Edit intervals"}</button>`:""}${session?`<button class="link" data-action="focus-lock">${icon("lock")} Focus lock</button>`:""}
+ <button data-action="coach" class="link">${icon("expand")} Coach display</button></div>
+ </div>`;
+}
+// Keep the selected setup when this tab reloads, without resuming an old session.
+function rememberSetup(){
+ history.replaceState({tab:state.tab,selected:state.selected,basicDuration:state.basicDuration,basicDirection:state.basicDirection},"");
 }
 function renderTimers(){
+ rememberSetup();
  if(!state.tab)state.tab="tabata";
  const basic=state.tab==="basic";
  const workout=state.selected;
  const stats=compileWorkout(workout);
  const locked=!!session;
  const status=locked?(viewSnapshot()?.done?"Completed":session.running?"Running":"Paused"):"";
- const right=basic?[
- "<div class='card config-card'><h3>Basic timer</h3><div class='field'><span class='field-label'>Timer direction</span><div class='pilltabs'><button data-action='basic-direction' data-id='down' class='"+(state.basicDirection==="down"?"active":"")+"'>Count down</button><button data-action='basic-direction' data-id='up' class='"+(state.basicDirection==="up"?"active":"")+"'>Count up</button></div></div>",
+ const right=basic&&state.basicDirection==="up"?"":basic?[
+ "<div class='card config-card'><div class='section-title'><h3>Countdown duration</h3><button class='link back-dial' data-action='dial'>Done</button></div>",
  "<div class='form-grid' style='margin-top:18px'>"+numberField("Minutes","basic-min",Math.floor(state.basicDuration/60),0,600,"minutes")+numberField("Seconds","basic-sec",state.basicDuration%60,0,59,"seconds")+"</div>",
- "<p class='muted-note'>Your timer works without needing a workout preset.</p></div>"
+ "</div>"
  ].join(""):[
  "<div class='card config-card'><div class='section-title'><h3>Workout setup</h3>"+(locked?"<span class='muted-note'>"+status+"</span>":"<button class='link' data-action='builder-from-selected'>Advanced →</button>")+"</div>",
  "<div class='field'><label for='chosen-workout'>Preset</label><select class='select' id='chosen-workout' "+(locked?"disabled":"")+">"+allWorkouts().map(x=>choice(x.id,x.name,x.id===workout.id)).join("")+"</select></div>",
@@ -129,17 +146,20 @@ function renderTimers(){
  numberField("Rest","cfg-rest",workout.rest,0,3600,"seconds"),
  numberField("Rounds","cfg-rounds",workout.rounds,1,99,"per set"),
  numberField("Sets","cfg-sets",workout.sets,1,20,"total"),
- "</div><label class='switch-row'><span><strong>Rest after final round</strong><p>"+(workout.type==="tabata"&&workout.work===20&&workout.rest===10&&workout.rounds===8&&workout.sets===1?"Classic Tabata takes four minutes.":"Include a rest after the last work interval.")+"</p></span><span class='switch'><input id='cfg-finalrest' type='checkbox' "+(workout.finalRest?"checked":"")+" "+(locked?"disabled":"")+"><span></span></span></label><div class='label-divider'></div><div class='switch-row'><strong>Total duration</strong><strong>"+formatTime(stats.total)+"</strong></div><p class='muted-note'>Optional warm-up, cooldown, set breaks and exercise labels are available in the workout builder.</p></div>"
+ "</div><label class='switch-row'><span><strong>Rest after final round</strong><p>Include a rest after the last work interval.</p></span><span class='switch'><input id='cfg-finalrest' type='checkbox' "+(workout.finalRest?"checked":"")+" "+(locked?"disabled":"")+"><span></span></span></label><div class='label-divider'></div><div class='switch-row'><strong>Total duration</strong><strong id='config-total'>"+formatTime(stats.total)+"</strong></div><p class='muted-note'>Use Advanced to set a warm-up, cooldown, set breaks and exercise names.</p>"+(!locked?"<button class='btn btn-secondary back-dial' data-action='dial'>Back to timer</button>":"")+"</div>"
  ].join("");
  const right2="<div class='card config-card'><h3>Audio & focus</h3>"+
- toggle("sound","Interval sounds","Long camp horn, chimes or beeps",data.settings.sound)+
+ (basic?"":toggle("sound","Interval sounds","Camp horn, chimes or beeps",data.settings.sound))+
  toggle("voice","Voice coach","Announce interval changes",data.settings.voice)+
  toggle("haptics","Vibration","When supported by your device",data.settings.haptics)+
  "<button class='btn btn-secondary' data-action='test-sound' style='width:100%;margin-top:18px'>"+icon("sound")+" Test sound</button></div>";
- return header("THE TIMER","Your time starts here.","Clean, powerful timing for every kind of workout.",
- "<button data-action='coach' class='btn btn-secondary btn-small'>"+icon("expand")+" Coach display</button>")+
- "<div style='margin-bottom:18px'>"+renderTabs()+"</div><div class='timer-layout'>"+timerUI()+"<aside class='timer-config'>"+right+right2+
- "<div class='inline-info'>"+icon("info")+" For reliable audible cues on mobile, keep this page open and your device awake. Background and locked-screen playback depends on the browser.</div></aside></div>";
+ const title=basic?"Basic Timer":({tabata:"Tabata",hiit:"HIIT",emom:"EMOM"}[state.tab]||workout.name);
+ return `<div class="timer-layout"><div class="instrument">
+ <div class="timer-heading"><button class="icon-btn" data-nav="home" aria-label="Back to home">${icon("chevron")}</button>
+ <h1>${esc(title)}</h1><button class="icon-btn" data-action="sound" aria-label="${data.settings.sound?"Mute sounds":"Enable sounds"}">${icon(data.settings.sound?"sound":"mute")}</button></div>
+ ${timerUI()}</div><aside class="timer-config">
+ ${locked?"":renderTabs()}${right}${right2}
+ <div class="inline-info">Keep this page open and your device awake for reliable audio. Background playback depends on your browser.</div></aside></div>`;
 }
 function renderWorkoutCard(w){
  const fav=isFavorite(w.id),own=data.custom.some(x=>x.id===w.id);
@@ -177,7 +197,7 @@ function renderBuilder(){
  "</div><label class='switch-row' style='margin-top:14px'><span><strong>Include final rest</strong><p>Add a rest period after the final work interval.</p></span><span class='switch'><input type='checkbox' name='finalRest' value='on' id='b-finalrest' "+(w.finalRest?"checked":"")+"><span></span></span></label><p class='group-title'>Exercise names (optional)</p><div class='field'><label for='b-exercises'>One name per line. Rotates through rounds.</label><textarea class='textarea' id='b-exercises' name='exercises' placeholder='Squats&#10;Push-ups&#10;Lunges'>"+esc(w.exercises.join("\n"))+"</textarea></div>"+
  "<div class='builder-actions'><button type='submit' class='btn btn-primary'>"+icon("check")+" Save workout</button><button type='button' class='btn btn-secondary' data-action='cancel-builder'>Cancel</button></div></form>"+
  "<div class='builder-preview card'><h3>Session preview</h3><p class='muted-note'>Estimated total time</p><div class='preview-total' id='builder-duration'>"+formatTime(p.total)+"</div><div class='preview-list'><div class='preview-block'><span><i></i> Warm-up</span><b id='prev-warmup'>"+formatTime(w.warmup)+"</b></div><div class='preview-block'><span><i></i> Work intervals</span><b id='prev-work'>"+w.rounds+" × "+formatTime(w.work)+"</b></div><div class='preview-block rest'><span><i></i> Rest intervals</span><b id='prev-rest'>"+formatTime(w.rest)+"</b></div><div class='preview-block'><span><i></i> Sets</span><b id='prev-sets'>"+w.sets+"</b></div><div class='preview-block cooldown'><span><i></i> Cooldown</span><b id='prev-cooldown'>"+formatTime(w.cooldown)+"</b></div></div>"+
- "<p class='muted-note' style='margin-top:14px'>No unnecessary rest is added after the final round. Set breaks only occur between sets.</p>"+
+ "<p class='muted-note' style='margin-top:14px'>Set breaks occur between sets. Use Include final rest to add recovery after the last round.</p>"+
  "</div></div>";
 }
 function renderStats(){
@@ -220,10 +240,10 @@ function renderSettings(){
  "<div class='grid'><section class='card'><h3>Appearance</h3><div class='setting-row'><div><strong>Theme</strong><small>Choose a light or dark display</small></div><select class='select' data-setting='theme'>"+choice("light","Light",settings.theme)+choice("dark","Dark",settings.theme)+choice("system","Follow system",settings.theme)+"</select></div>"+
  toggle("largeType","Larger timer numerals","Improve readability during exercise",settings.largeType)+"</section>"+
  "<section class='card'><h3>Your data</h3><p class='muted-note'>This web app works without an account. Your workouts and history are stored in this browser.</p><div class='builder-actions'><button class='btn btn-secondary' data-action='export'>"+icon("download")+" Export backup</button><button class='btn btn-secondary' data-action='import'>"+icon("layers")+" Import backup</button></div><input id='import-file' type='file' accept='application/json,.json' hidden></section>"+
- "<section class='inline-info accent-warning'><strong>Coming with the native Apple app</strong><br>Apple Watch, Apple Health/HealthKit, Live Activities, Dynamic Island and true lock-screen workout audio require native iOS development. This web version does not claim to provide them.</section></div></div>";
+ "<section class='card about'><h3>Workout Timer Pro <em>by FlexiBeast</em></h3><details><summary>What’s new · 2.0</summary><p>New quick starts, a colour-coded interval dial, one-tap minute adjustments and a light or dark theme across every screen.</p></details><details><summary>Privacy &amp; cookie preferences</summary><p>Workouts, history and preferences stay in this browser. Shared links include the workout details you choose to send. GitHub Pages serves the site and may log requests, including IP addresses.</p><p>The timer uses local storage and caches the app for offline use. It sets no tracking or advertising cookies. You can clear site data in your browser. Export a backup first to keep your workouts.</p></details></section></div></div>";
 }
 function render(){
- applyTheme();navActive();
+ document.documentElement.dataset.view=state.view;applyTheme();navActive();
  const screen={home:renderHome,timers:renderTimers,workouts:renderWorkouts,builder:renderBuilder,stats:renderStats,coach:renderCoach,settings:renderSettings}[state.view];
  $("#view").innerHTML=screen?screen():"";
  if(session){$$("[id^='cfg-'],#basic-min,#basic-sec,[data-action='basic-direction']").forEach(e=>e.disabled=true)}
@@ -233,7 +253,7 @@ function render(){
 }
 function dialog(title,body,footer=""){
  const root=$("#dialog-root");
- root.innerHTML="<div class='modal-backdrop' data-action='backdrop'><div class='modal' role='dialog' aria-modal='true' aria-labelledby='modal-title'><div class='modal-header'><h2 id='modal-title'>"+esc(title)+"</h2><button class='icon-btn' aria-label='Close dialog' data-action='close-dialog'>"+icon("close")+"</button></div>"+body+"<div class='modal-footer'>"+footer+"</div></div></div>";
+ root.innerHTML="<div class='modal-backdrop' data-action='backdrop'><div class='modal' tabindex='-1' role='dialog' aria-modal='true' aria-labelledby='modal-title'><div class='modal-header'><h2 id='modal-title'>"+esc(title)+"</h2><button class='icon-btn' aria-label='Close dialog' data-action='close-dialog'>"+icon("close")+"</button></div>"+body+"<div class='modal-footer'>"+footer+"</div></div></div>";
  $(".modal").focus?.();
 }
 function closeDialog(){const root=$("#dialog-root");if(root)root.innerHTML=""}
@@ -329,7 +349,7 @@ function begin(workout=null){
   cue("work");
  }
  if(!clockInterval)clockInterval=setInterval(tick,100);
- awake();state.view="timers";render();
+ awake();nav(state.view==="coach"?"coach":"timers");
 }
 function recordCompleted(){
  if(!session||session.recorded)return;
@@ -342,7 +362,7 @@ function recordCompleted(){
 }
 function finish(){
  if(!session)return;
- const old=session;
+ const old=session;state.focus=false;removeFocus();
  session.elapsed=session.mode==="basic"?Math.max(0,session.duration):session.plan.total;
  session.running=false;closeClock();recordCompleted();cue("finish");
  render();
@@ -360,7 +380,9 @@ function tick(){
   if(idx!==session.lastIndex){
    session.lastIndex=idx;session.lastSecond=Infinity;
    cue(session.plan.segments[idx].kind);
-   render();return;
+   if(state.view==="timers"&&!state.focus)render();
+   else updateTimerElements();
+   return;
   }
   const seg=session.plan.segments[idx];
   maybeCountdown(seg.end-elapsed);
@@ -412,23 +434,21 @@ function finishBasic(){
 }
 function updateTimerElements(){
  const s=viewSnapshot();if(!s)return;
- const value=session?.mode==="basic"&&session.direction==="up"?formatClock(s.elapsed):formatClock(s.remaining);
+ const value=session?.mode==="basic"&&session.direction==="up"?formatClock(Math.floor(s.elapsed)):formatClock(s.remaining);
  const text=id=>$("#"+id);
- const d=text("timer-digits");if(d)d.textContent=value;
- const ph=text("timer-phase");if(ph)ph.textContent=s.kind==="setrest"?"SET BREAK":s.kind==="done"?"COMPLETE":s.kind.toUpperCase();
- const badge=text("timer-badge");if(badge)badge.textContent=s.kind.toUpperCase();
- const ti=text("timer-title");if(ti)ti.textContent=s.label;
- const round=text("timer-round");if(round)round.textContent=s.round;
- const next=text("timer-next");if(next)next.textContent=session?.mode==="basic"?formatClock(s.elapsed):(s.next?(s.next+" · "+formatClock(s.nextSeconds)):"Finished");
+ const d=text("timer-digits");
+ if(d&&d.textContent!==value){d.textContent=value;d.dataset.long=value.length>5}
+ const elapsed=text("elapsed");if(elapsed)elapsed.textContent=formatClock(Math.floor(s.elapsed));
  const ring=text("ring-fill");if(ring)ring.style.strokeDashoffset=(659.73*(1-s.progress)).toFixed(2);
- const surface=text("timer-surface");if(surface)surface.className="timer-surface card "+s.kind;
  const cd=text("coach-digits");if(cd)cd.textContent=value;
  const cr=text("coach-round");if(cr)cr.textContent=s.round;
- const cp=text("coach-phase");if(cp)cp.textContent=s.kind.toUpperCase();
- const cn=text("coach-next");if(cn)cn.textContent=s.next?("Next · "+s.next+" · "+formatClock(s.nextSeconds)):"Finished";
+ const currentPhase=({warmup:"Warm up",cooldown:"Cool down",setrest:"Set break",done:"Complete"}[s.kind]||s.kind).toUpperCase();
+ const cp=text("coach-phase");if(cp)cp.textContent=currentPhase;
+ const name=text("coach-name");if(name&&session.mode==="workout")name.textContent=s.kind==="work"&&s.label!=="Work"?s.label:session.plan.workout.name;
+ const cn=text("coach-next");if(cn)cn.textContent=session.mode==="basic"?(s.done?"Finished":s.round):s.next?("Next · "+s.next+" · "+formatClock(s.nextSeconds)):"Finished";
  const coach=text("coach-display");if(coach)coach.className="coach-page "+s.kind;
  const ftime=text("focus-time");if(ftime)ftime.textContent=value;
- const fphase=text("focus-phase");if(fphase)fphase.textContent=s.kind.toUpperCase();
+ const fphase=text("focus-phase");if(fphase){fphase.textContent=currentPhase;$("#focus-layer").className="focus-overlay "+s.kind}
  const fround=text("focus-round");if(fround)fround.textContent=s.round;
  const miniTime=text("mini-time");if(miniTime)miniTime.textContent=value;
 }
@@ -436,10 +456,10 @@ function renderMini(){
  const el=$("#mini-player");if(!el)return;
  if(!session||state.view==="timers"||state.view==="coach"){el.hidden=true;return}
  const s=viewSnapshot();
- const time=session.mode==="basic"&&session.direction==="up"?formatClock(s.elapsed):formatClock(s.remaining);
+ const time=session.mode==="basic"&&session.direction==="up"?formatClock(Math.floor(s.elapsed)):formatClock(s.remaining);
  el.hidden=false;el.innerHTML="<div><span>"+esc(session.mode==="basic"?"Basic timer":session.plan.workout.name)+"</span><strong id='mini-time'>"+time+"</strong></div><button class='btn btn-small' data-action='show-timer'>"+icon("clock")+" Open timer</button><button class='icon-btn' data-action='"+(session.running?"pause":"resume")+"' aria-label='"+(session.running?"Pause":"Resume")+"'>"+icon(session.running?"pause":"play")+"</button>";
 }
-function removeFocus(){const f=$("#focus-layer");if(f)f.remove()}
+function removeFocus(){clearTimeout(unlockTimer);const f=$("#focus-layer");if(f)f.remove()}
 function renderFocus(){
  removeFocus();if(!session||!state.focus)return;
  const e=document.createElement("div");e.className="focus-overlay";e.id="focus-layer";
@@ -447,12 +467,12 @@ function renderFocus(){
  e.innerHTML="<div class='focus-phase' id='focus-phase'>"+esc(s.kind.toUpperCase())+"</div><div class='focus-time' id='focus-time'>"+formatClock(s.remaining)+"</div><div class='focus-round' id='focus-round'>"+esc(s.round)+"</div>"+
  "<button class='focus-unlock' id='focus-unlock' type='button'>Hold to unlock</button><p class='focus-help'>Press and hold for 1.2 seconds to exit focus mode.</p><div class='focus-progress'><div id='focus-progress'></div></div>";
  document.body.appendChild(e);
- const btn=$("#focus-unlock");
+ const btn=$("#focus-unlock");btn.focus({preventScroll:true});
  const cancel=()=>{clearTimeout(unlockTimer);const p=$("#focus-progress");if(p){p.style.transition="none";p.style.width="0%"}};
- const unlock=()=>{state.focus=false;removeFocus();toast("Focus lock off")};
+ const unlock=()=>{state.focus=false;removeFocus();render();toast("Focus lock off")};
  btn.addEventListener("pointerdown",ev=>{ev.preventDefault();const p=$("#focus-progress");if(p){p.style.transition="width 1.2s linear";p.style.width="100%"}clearTimeout(unlockTimer);unlockTimer=setTimeout(unlock,1200)});
  for(const name of ["pointerup","pointercancel","pointerleave"])btn.addEventListener(name,cancel);
- btn.addEventListener("keydown",ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();clearTimeout(unlockTimer);unlockTimer=setTimeout(unlock,1200)}});
+ btn.addEventListener("keydown",ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();if(ev.repeat)return;clearTimeout(unlockTimer);unlockTimer=setTimeout(unlock,1200)}});
  btn.addEventListener("keyup",cancel);
 }
 function saveWorkout(form){
@@ -475,7 +495,7 @@ function updateBuilderPreview(form){
  set("prev-warmup",formatTime(w.warmup));set("prev-work",w.rounds+" × "+formatTime(w.work));set("prev-rest",formatTime(w.rest));set("prev-sets",String(w.sets));set("prev-cooldown",formatTime(w.cooldown));
 }
 function openBuilder(id=null){
- const w=id?byId(id):null;
+ const w=id?(state.view==="timers"&&id===state.selected.id?state.selected:byId(id)):null;
  state.builder=w?normalizeWorkout({...w,id:w.id}):normalizeWorkout({id:"my-"+Date.now(),name:"My interval workout",type:"custom",category:"Custom",work:40,rest:20,rounds:8,sets:1,setRest:60,warmup:120,cooldown:120});
  // Built-in templates are duplicated rather than edited in-place.
  state.builderEditId=w&&data.custom.some(x=>x.id===w.id)?w.id:null;
@@ -486,7 +506,7 @@ async function shareWorkout(id){
  const w=byId(id);if(!w)return;
  const token=encodeWorkout(w),url=location.origin+location.pathname+"#w="+token;
  try{
-  if(navigator.share){await navigator.share({title:w.name,text:"Train with me on Tempo Fit",url});return}
+  if(navigator.share){await navigator.share({title:w.name,text:"Train with me on Workout Timer Pro",url});return}
  }catch(e){if(e.name==="AbortError")return}
  try{await navigator.clipboard.writeText(url);toast("Workout link copied.");return}catch{}
  dialog("Share workout","<p class='muted-note'>Copy this link and send it to anyone. It contains this workout preset, not your personal training history.</p><textarea class='textarea' readonly id='share-link'>"+esc(url)+"</textarea>","<button class='btn btn-primary' data-action='close-dialog'>Done</button>")
@@ -494,10 +514,10 @@ async function shareWorkout(id){
 function downloadBackup(){
  const body=JSON.stringify({version:1,exportedAt:new Date().toISOString(),settings:data.settings,custom:data.custom,favorites:data.favorites,history:data.history},null,2);
  const file=new Blob([body],{type:"application/json"});const url=URL.createObjectURL(file);
- const a=document.createElement("a");a.href=url;a.download="Tempo-Fit-Backup.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);toast("Backup downloaded.")
+ const a=document.createElement("a");a.href=url;a.download="Workout-Timer-Pro-Backup.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);toast("Backup downloaded.")
 }
 function restoreBackup(text){
- const obj=JSON.parse(text);if(!obj||obj.version!==1||!Array.isArray(obj.custom)||!Array.isArray(obj.history))throw Error("Not a Tempo Fit backup");
+ const obj=JSON.parse(text);if(!obj||obj.version!==1||!Array.isArray(obj.custom)||!Array.isArray(obj.history))throw Error("Not a Workout Timer Pro backup");
  const custom=obj.custom.slice(0,100).map(normalizeWorkout).filter(w=>w.id!=="custom");
  const history=obj.history.slice(0,500).filter(x=>x&&typeof x.name==="string"&&Number.isFinite(Number(x.duration))&&Number(x.duration)>=0&&Number(x.duration)<=86400).map(x=>({id:String(x.id||""),name:x.name.slice(0,65),type:String(x.type||"custom"),duration:Number(x.duration),endedAt:String(x.endedAt||""),completed:x.completed!==false}));
  data.custom=custom;data.history=history;data.favorites=Array.isArray(obj.favorites)?obj.favorites.filter(x=>typeof x==="string").slice(0,150):[];
@@ -518,14 +538,25 @@ function checkShared(){
 async function toggleFullscreen(){
  try{
   if(document.fullscreenElement)await document.exitFullscreen();
-  else await ($("#coach-display")||document.documentElement).requestFullscreen();
+  else await document.documentElement.requestFullscreen();
  }catch{toast("Fullscreen is not supported by this browser.")}
 }
 function action(name,id){
+ if(name==="dial"){window.scrollTo(0,0);return}
+ if(name==="setup"){$(".timer-config")?.scrollIntoView({block:"start"});return}
+ if(name==="theme"){
+  data.settings.theme=document.documentElement.classList.contains("dark-mode")?"light":"dark";
+  persist();applyTheme();
+  const theme=$("[data-setting=theme]");if(theme)theme.value=data.settings.theme;
+  return;
+ }
+ if(name==="sound"){data.settings.sound=!data.settings.sound;persist();render();return}
+ if(name==="adjust"&&!session){state.basicDuration=n(state.basicDuration+Number(id),1,36059,300);render();return}
+
  if(name==="quick-tabata"){begin(byId("tabata-classic"));return}
  if(name==="basic"){if(session){toast("Reset your current session to change timers.");return}state.tab="basic";nav("timers");return}
  if(name==="preset"||name==="open-workout"){if(session){toast("Reset your current session to switch workouts.");return}const w=byId(id);if(w){state.selected=normalizeWorkout(w);state.tab=w.type==="tabata"?"tabata":w.type==="hiit"?"hiit":w.type==="emom"?"emom":"custom";nav("timers")}return}
- if(name==="timer-tab"){if(session){toast("Reset your current timer to change format.");return}state.tab=id;if(id!=="basic"){const target={tabata:"tabata-classic",hiit:"hiit-burner",emom:"emom-strength",custom:"full-body-circuit"}[id];state.selected=normalizeWorkout(byId(target))}render();return}
+ if(name==="timer-tab"){window.scrollTo(0,0);if(session){toast("Reset your current timer to change format.");return}state.tab=id;if(id!=="basic"){const target={tabata:"tabata-classic",hiit:"hiit-burner",emom:"emom-strength",custom:"full-body-circuit"}[id];state.selected=normalizeWorkout(byId(target))}render();return}
  if(name==="new-workout"){openBuilder();return}
  if(name==="builder-from-selected"){openBuilder(state.selected.id);return}
  if(name==="edit-workout"){openBuilder(id);return}
@@ -571,17 +602,26 @@ document.addEventListener("change",event=>{
  if(target.matches("[data-setting]")){
   const key=target.getAttribute("data-setting"),value=target.type==="checkbox"?target.checked:target.type==="range"?n(target.value,0,100,65):target.value;
   if(!Object.hasOwn(DEFAULT_SETTINGS,key))return;
-  data.settings[key]=value;persist();render();return;
+  data.settings[key]=value;persist();
+  if(key==="theme"||key==="largeType")applyTheme();
+  else if(key==="volume")target.closest(".setting-row").querySelector("small").textContent=value+"% of app cue volume";
+  else if(state.view==="timers"&&key==="sound")render();
+  return;
  }
  if(target.id==="chosen-workout"){
   if(session)return;
-  const w=byId(target.value);if(w){state.selected=normalizeWorkout(w);render()}
+  const w=byId(target.value);if(w){state.selected=normalizeWorkout(w);state.tab=["tabata","hiit","emom"].includes(w.type)?w.type:"custom";render()}
   return;
  }
  if(["basic-min","basic-sec"].includes(target.id)){
   if(session)return;
   const m=n($("#basic-min")?.value,0,600,5),s=n($("#basic-sec")?.value,0,59,0);
-  state.basicDuration=Math.max(1,m*60+s);render();return;
+  state.basicDuration=Math.max(1,m*60+s);
+  target.value=target.id==="basic-min"?m:state.basicDuration%60;
+  $("#timer-digits").textContent=formatClock(state.basicDuration);
+  $("#timer-digits").dataset.long=state.basicDuration>5999;
+  rememberSetup();
+  return;
  }
  if(target.id.startsWith("cfg-")){
   if(session)return;
@@ -590,12 +630,15 @@ document.addEventListener("change",event=>{
   if(["work","rest","rounds","sets"].includes(key)){
    const rules={work:[1,3600],rest:[0,3600],rounds:[1,99],sets:[1,20]};
    const range=rules[key];state.selected=normalizeWorkout({...state.selected,[key]:n(target.value,...range,state.selected[key])});
-   render();
+   target.value=state.selected[key];
+   $("#config-total").textContent=formatTime(compileWorkout(state.selected).total);
+   $("#timer-surface").outerHTML=timerUI();
+   rememberSetup();
   }return;
  }
  if(target.id==="import-file"&&target.files?.[0]){
   const f=target.files[0];if(f.size>2_000_000){toast("Backup is too large.");return}
-  f.text().then(content=>{try{restoreBackup(content)}catch{toast("That file is not a valid Tempo Fit backup.")}}).catch(()=>toast("Could not read backup."));target.value="";return
+  f.text().then(content=>{try{restoreBackup(content)}catch{toast("That file is not a valid Workout Timer Pro backup.")}}).catch(()=>toast("Could not read backup."));target.value="";return
  }
 });
 document.addEventListener("input",event=>{
@@ -606,7 +649,7 @@ document.addEventListener("submit",event=>{
  if(event.target.id==="builder-form"){event.preventDefault();saveWorkout(event.target)}
 });
 document.addEventListener("keydown",event=>{
- if(event.key==="Escape"){closeDialog();return}
+ if(state.focus||($("#dialog-root").firstChild&&event.key!=="Escape"))return; if(event.key==="Escape"){closeDialog();return}
  if(event.key===" "&&["timers","coach"].includes(state.view)&&!["INPUT","TEXTAREA","SELECT","BUTTON"].includes(document.activeElement?.tagName)){
   event.preventDefault();if(session){if(session.running)pause();else resume()}else if(state.tab==="basic")begin();else begin(state.selected)
  }
@@ -624,4 +667,11 @@ if(location.hash&&/^#(home|timers|workouts|builder|stats|settings|coach)$/.test(
  state.view=location.hash.slice(1);
 }
 state.tab="tabata";
+if(state.view==="timers"&&history.state?.tab){
+ const setup=history.state;
+ state.tab=["basic","tabata","hiit","emom","custom"].includes(setup.tab)?setup.tab:"tabata";
+ state.selected=normalizeWorkout(setup.selected||presets[0]);
+ state.basicDirection=setup.basicDirection==="up"?"up":"down";
+ state.basicDuration=n(setup.basicDuration,1,36059,300);
+}
 render();checkShared();

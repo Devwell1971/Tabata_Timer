@@ -126,3 +126,68 @@ test("coach display also shows labelled reset action",async({page})=>{
  await reset.click();
  await expect(page.locator("#modal-title")).toHaveText("Reset timer?");
 });
+
+test("branded home, quick adjustments and light/dark controls",async({page})=>{
+ await expect(page).toHaveTitle(/Workout Timer Pro by FlexiBeast/);
+ await page.getByRole("button",{name:"Use dark mode"}).click();
+ await page.locator("[data-action='basic']").click();
+ await page.locator('[data-id="300"]').click();
+ await page.locator('[data-id="-60"]').click();
+ await expect(page.locator("#timer-digits")).toHaveText("09:00");
+ await page.locator('[data-action="sound"]').click();
+ await expect(page.getByRole("checkbox",{name:"Sound",exact:true})).not.toBeChecked();
+ await page.reload();
+ await expect(page.locator("html")).toHaveClass(/dark-mode/);
+ await expect(page.locator("#timer-digits")).toHaveText("09:00");
+ await expect(page.getByRole("checkbox",{name:"Sound",exact:true})).not.toBeChecked();
+ await page.getByRole("button",{name:"Back to home"}).click();
+ await page.getByRole("button",{name:"Use light mode"}).click();
+ await expect(page.locator("html")).not.toHaveClass(/dark-mode/);
+});
+
+test("existing data, system appearance and dark interval screens",async({page})=>{
+ await page.evaluate(()=>localStorage.setItem("tempo-fit-web-v1",JSON.stringify({
+  settings:{theme:"system",sound:false},custom:[{id:"my-old",name:"Hill sprints",work:15,rounds:4,rest:10}],
+  history:[{id:"one",name:"Previous run",duration:120,endedAt:new Date().toISOString()}]
+ })));
+ await page.emulateMedia({colorScheme:"dark"});
+ await page.reload();
+ await expect(page.locator("html")).toHaveClass(/dark-mode/);
+ await expect(page.getByText("Previous run")).toBeVisible();
+ await page.locator('[data-nav="workouts"]:visible').first().click();
+ await expect(page.getByText("Hill sprints")).toBeVisible();
+ await page.locator('[data-nav="home"]:visible').first().click();
+ await page.locator('[data-id="tabata-classic"]').click();
+ await page.locator("#timer-primary").click();
+ await page.locator('[data-action="skip"]').click();
+ await expect(page.locator("#timer-phase")).toHaveText("REST");
+ await page.locator('[data-action="skip"]').click();
+ await expect(page.locator("#timer-round")).toHaveText("Round 2 of 8");
+ await expect(page.locator("#progress-dots .filled")).toHaveCount(2);
+ await page.emulateMedia({colorScheme:"light"});
+ await expect(page.locator("html")).not.toHaveClass(/dark-mode/);
+});
+
+test("HIIT and EMOM tiles show the right first interval",async({page})=>{
+ await page.locator('[data-id="hiit-burner"]').click();
+ await expect(page.locator("#timer-digits")).toHaveText("02:00");
+ await page.locator("#timer-primary").click();
+ await expect(page.locator("#timer-phase")).toHaveText("WARM UP");
+ await page.locator('[data-action="reset-timer"]').click();
+ await page.locator('[data-action="confirm-reset"]').click();
+ await page.getByRole("button",{name:"Back to home"}).click();
+ await page.locator('[data-id="emom-strength"]').click();
+ await expect(page.locator("#timer-digits")).toHaveText("00:45");
+ await page.locator("#timer-primary").click();
+ await expect(page.locator("#timer-title")).toHaveText("Squats");
+});
+
+test("cached home and timer work offline",async({page,context})=>{
+ await page.evaluate(async()=>{await navigator.serviceWorker.ready});
+ await context.setOffline(true);
+ try{
+  await page.reload();
+  await page.locator("[data-action='basic']").click();
+  await expect(page.locator("#timer-digits")).toHaveText("05:00");
+ }finally{await context.setOffline(false)}
+});

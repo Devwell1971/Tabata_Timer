@@ -1,14 +1,24 @@
 {
-  "name": "Tempo Fit — Interval Training",
-  "short_name": "Tempo Fit",
+  "name": "Workout Timer Pro by FlexiBeast",
+  "short_name": "Timer Pro",
   "id": "./",
   "start_url": "./#home",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f7f8fb",
-  "theme_color": "#ff6555",
+  "background_color": "#f8f7ff",
+  "theme_color": "#6423f7",
   "description": "Premium workout intervals, Tabata, HIIT, custom presets and training insights.",
   "icons": [
+    {
+      "src": "./icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "./icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    },
     {
       "src": "./icon.svg",
       "sizes": "any",
