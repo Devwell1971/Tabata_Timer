@@ -29,6 +29,9 @@ final class Store: ObservableObject {
     var options: Options { data.options }
 
     init() {
+        #if DEBUG
+        print("[WorkoutTimer] Initialising workout data")
+        #endif
         cues.report = { [weak self] in self?.message = $0 }
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -40,6 +43,9 @@ final class Store: ObservableObject {
             message = "Saved data could not be opened. Changes will stay in memory to protect the existing file. Try reopening after unlocking your phone."
         }
         showingTimer = data.session != nil
+        #if DEBUG
+        print("[WorkoutTimer] Workout data ready. Restoring timer: \(showingTimer)")
+        #endif
     }
     func persist() {
         guard writable else { return }
@@ -53,9 +59,13 @@ final class Store: ObservableObject {
     }
     func foreground(_ active: Bool) {
         inForeground = active
+        // There is no audio, notification or Live Activity work on a fresh launch.
+        // Timer actions, preferences and saved workouts persist their own updates.
+        guard data.session != nil else { return }
         UIApplication.shared.isIdleTimerDisabled = active && data.session?.running == true && options.awake
         if active {
             tick(silent: true)
+            guard data.session != nil else { return }
             if data.session?.running == true && options.sound { cues.activate() }
             sync()
         } else { persist() }

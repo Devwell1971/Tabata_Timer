@@ -126,6 +126,11 @@ struct Home: View {
                 }
             }.padding(18)
         }.background(Color.canvas).toolbar(.hidden, for: .navigationBar)
+        .onAppear {
+            #if DEBUG
+            print("[WorkoutTimer] Home appeared")
+            #endif
+        }
     }
 }
 

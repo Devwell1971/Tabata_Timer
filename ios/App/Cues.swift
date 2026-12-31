@@ -18,9 +18,9 @@ struct Options: Codable {
 @MainActor
 final class Cues {
     private var player: AVAudioPlayer?
-    private let speaker = AVSpeechSynthesizer()
+    private var speaker: AVSpeechSynthesizer?
     private var activity: Activity<WorkoutAttributes>?
-    private let centre = UNUserNotificationCenter.current()
+    private lazy var centre = UNUserNotificationCenter.current()
     private var alertTask: Task<Void, Never>?
     private var liveTask: Task<Void, Never>?
     var report: ((String) -> Void)?
@@ -47,16 +47,18 @@ final class Cues {
         guard options.sound else { return }
         play(options.tone)
         if options.voice {
-            speaker.stopSpeaking(at: .immediate)
+            let voice = speaker ?? AVSpeechSynthesizer()
+            speaker = voice
+            voice.stopSpeaking(at: .immediate)
             let words = AVSpeechUtterance(string: label)
             words.voice = AVSpeechSynthesisVoice(language: "en-GB")
             words.preUtteranceDelay = options.tone == .horn ? 0.8 : 0.25
-            speaker.speak(words)
+            voice.speak(words)
         }
     }
     func stop() {
         player?.stop()
-        speaker.stopSpeaking(at: .immediate)
+        speaker?.stopSpeaking(at: .immediate)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

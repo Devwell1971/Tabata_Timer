@@ -19,7 +19,7 @@ jobs:
         working-directory: ios
         run: swiftc Shared/Engine.swift Tests/main.swift -o /tmp/check && /tmp/check
   simulator:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 15
     defaults:
       run:
@@ -41,9 +41,24 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/WorkoutTimerPro.app"
           bundle=net.flyingmile.workouttimerpro
-          initial=$(xcrun simctl launch "$device" "$bundle")
+          initial=$(xcrun simctl launch --stdout="$RUNNER_TEMP/timer.log" "$device" "$bundle")
           echo "$initial"
-          sleep 5
+          for attempt in {1..30}; do
+            if grep -qsF '[WorkoutTimer] Home appeared' "$RUNNER_TEMP/timer.log"; then break; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/timer.log"
+          sleep 2
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/Home.png"
+          swift Tests/HomeScreen.swift "$RUNNER_TEMP/Home.png"
           test "$initial" = "$(xcrun simctl launch "$device" "$bundle")"
           xcrun simctl terminate "$device" "$bundle"
           xcrun simctl shutdown "$device"
+      - name: Save simulator screenshot for inspection
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iPhone-home
+          path: ${{ runner.temp }}/Home.png
+          if-no-files-found: ignore
+          retention-days: 3
