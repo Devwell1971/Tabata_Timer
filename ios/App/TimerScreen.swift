@@ -4,7 +4,11 @@ import Combine
 struct TimerScreen: View {
     @EnvironmentObject private var store: Store
     private let ticker = Timer.publish(every: 0.10, on: .main, in: .common).autoconnect()
-    @State private var discard = false, editing = false, locked = false, duration = false
+    @State private var discard = false
+    @State private var editing = false
+    @State private var locked = false
+    @State private var duration = false
+
     var body: some View {
         NavigationStack {
             Group {
