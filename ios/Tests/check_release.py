@@ -68,9 +68,16 @@ assert info["CFBundleShortVersionString"] == "$(MARKETING_VERSION)"
 assert info["CFBundleVersion"] == "$(CURRENT_PROJECT_VERSION)"
 assert '"Workout timer", "Timer", "WT"' in main and "CSSearchableIndex.default().indexSearchableItems" in main
 assert re.findall(r"MARKETING_VERSION\s*=\s*([^;]+);", project) == ["1.03"] * 4
-assert re.findall(r"CURRENT_PROJECT_VERSION\s*=\s*([^;]+);", project) == ["7"] * 4
+assert re.findall(r"CURRENT_PROJECT_VERSION\s*=\s*([^;]+);", project) == ["8"] * 4
 assert sorted(re.findall(r"PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^;]+);", project)) == sorted(["net.flyingmile.workouttimerpro"] * 2 + ["net.flyingmile.workouttimerpro.live"] * 2)
 
+assert "id6854870540?action=write-review" in settings and "Rate This App" in settings
+assert 'store.reviewPending && scenePhase == .active && store.message == nil' in main
+assert 'store.data.session == nil && !store.showingTimer && !store.showingUpgrade && !store.purchaseBusy' in main
+assert main.count('requestReview()') == 1 and 'guard !Task.isCancelled, canRequestReview' in main
+assert 'reviewProgress = try c.decodeIfPresent' in store
+assert 'reviewProgress?.record(session, at: now)' in section(store, "func finish(", "func tick(")
+assert 'count == 5 || count == 25' in engine
 for file in ios.rglob("*"):
     if file.suffix in {".plist", ".xcprivacy"}:
         plistlib.loads(file.read_bytes())
@@ -82,5 +89,5 @@ for file in ios.rglob("*"):
             for asset in metadata.get("images", []):
                 if "filename" in asset:
                     assert (file.parent / asset["filename"]).is_file(), asset["filename"]
-print("PASS: 1.03 build 7 source layout, actions, entitlement wiring, timer controls, native search metadata and project/asset configuration.")
+print("PASS: 1.03 build 8 source layout, actions, entitlement wiring, timer controls, native search metadata and project/asset configuration.")
 print("Not a compiled iOS build or device test.")

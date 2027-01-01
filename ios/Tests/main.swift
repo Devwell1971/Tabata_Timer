@@ -113,3 +113,21 @@ precondition(TrialLedger(completedIDs: [stopwatch.id, stopwatch.id]).remaining =
 var paidTrial = TrialLedger()
 precondition(!paidTrial.record(after, at: at(300), purchased: true) && paidTrial.remaining == 10)
 print("Ten-workout trial checks passed")
+
+var reviews = ReviewProgress()
+precondition(!reviews.record(unfinished, at: at(2)))
+precondition(!reviews.record(unused, at: at(2)))
+precondition(!reviews.record(stopwatch, at: at(2)))
+precondition(!reviews.record(stopwatch, at: at(2)) && reviews.count == 1)
+var milestones: [Int] = []
+for index in 2...30 {
+    var completed = Session(.preset(.tabata))
+    completed.resume(start)
+    if reviews.record(completed, at: at(240)) { milestones.append(index) }
+    reviews = try JSONDecoder().decode(ReviewProgress.self, from: JSONEncoder().encode(reviews))
+    precondition(!reviews.record(completed, at: at(240)))
+}
+precondition(milestones == [5, 25])
+var upgraded = ReviewProgress(previousFreeWorkouts: 4)
+precondition(upgraded.record(stopwatch, at: at(2)))
+print("Workout review milestones, persistence and upgrade checks passed")

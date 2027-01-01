@@ -265,3 +265,21 @@ struct TrialLedger: Codable, Equatable {
         TrialLedger(completedIDs: completedIDs + other.completedIDs)
     }
 }
+
+// Count free and paid completions independently of editable Stats and purchase eligibility.
+struct ReviewProgress: Codable {
+    private(set) var count: Int
+    private var lastID: UUID?
+
+    init(previousFreeWorkouts: Int = 0) {
+        count = min(10, max(0, previousFreeWorkouts))
+    }
+
+    mutating func record(_ session: Session, at now: Date) -> Bool {
+        guard count < 25, lastID != session.id, session.trained(now) > 0,
+              session.stopwatch || session.complete(now) else { return false }
+        lastID = session.id
+        count += 1
+        return count == 5 || count == 25
+    }
+}

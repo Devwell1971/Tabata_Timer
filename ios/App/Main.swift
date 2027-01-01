@@ -67,7 +67,7 @@ private enum TimerSearch {
         attributes.title = "Workout Timer Pro by FlexiBeast"
         attributes.displayName = "Workout Timer Pro"
         attributes.contentDescription = "Open your workout timer: countdown, stopwatch, Tabata, HIIT, EMOM, run/walk and circuit."
-        attributes.keywords = ["Workout timer", "Timer", "WT", "Tabata", "HIIT", "EMOM", "Circuit", "Run/walk", "Interval timer", "Stopwatch"]
+        attributes.keywords = ["Workout timer", "Timer", "WT", "Tabata", "HIIT", "EMOM", "Circuit", "Run/walk", "Interval timer", "Stopwatch", "Gym rest timer", "Running intervals", "Countdown"]
         let item = CSSearchableItem(uniqueIdentifier: identifier,
                                     domainIdentifier: "net.flyingmile.workouttimerpro",
                                     attributeSet: attributes)
@@ -82,6 +82,12 @@ private enum TimerSearch {
 
 struct Root: View {
     @EnvironmentObject private var store: Store
+    @Environment(\.requestReview) private var requestReview
+    @Environment(\.scenePhase) private var scenePhase
+    private var canRequestReview: Bool {
+        store.reviewPending && scenePhase == .active && store.message == nil &&
+        store.data.session == nil && !store.showingTimer && !store.showingUpgrade && !store.purchaseBusy
+    }
     private enum Tab: Hashable { case home, workouts, stats, settings }
     @State private var selectedTab: Tab = .home
     var body: some View {
@@ -92,6 +98,14 @@ struct Root: View {
             NavigationStack { SettingsView() }.tabItem { Label("Settings", systemImage: "gearshape") }.tag(Tab.settings)
         }
         .task { TimerSearch.indexHome() }
+        .task(id: canRequestReview) { @MainActor in
+            guard canRequestReview else { return }
+            // Allow the completion alert and timer cover to dismiss. A new workout cancels this task.
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard !Task.isCancelled, canRequestReview else { return }
+            store.consumeReview()
+            requestReview()
+        }
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             if activity.userInfo?[CSSearchableItemActivityIdentifier] as? String == TimerSearch.identifier {
                 selectedTab = .home

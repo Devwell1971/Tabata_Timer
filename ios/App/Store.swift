@@ -17,8 +17,9 @@ struct TrainingData: Codable {
     var session: Session?
     var quickTimes = Workout.defaultQuickTimes
     var trial = TrialLedger()
+    var reviewProgress: ReviewProgress?
 
-    private enum CodingKeys: String, CodingKey { case library, history, options, session, quickTimes, trial }
+    private enum CodingKeys: String, CodingKey { case library, history, options, session, quickTimes, trial, reviewProgress }
     init() {}
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -36,6 +37,7 @@ struct TrainingData: Codable {
         }
         // Missing field is an existing v1.0 installation; never replace its history or library.
         quickTimes = try c.decodeIfPresent([Workout].self, forKey: .quickTimes) ?? Workout.defaultQuickTimes
+        reviewProgress = try c.decodeIfPresent(ReviewProgress.self, forKey: .reviewProgress)
         trial = try c.decodeIfPresent(TrialLedger.self, forKey: .trial) ?? TrialLedger()
     }
 }
@@ -45,6 +47,9 @@ final class Store: ObservableObject {
     @Published var data = TrainingData()
     @Published var message: String?
     @Published var showingTimer = false
+    @Published private(set) var reviewPending = false
+
+    func consumeReview() { reviewPending = false }
     @Published var now = Date()
     @Published var showingUpgrade = false
     @Published private(set) var isPro = false
@@ -89,6 +94,10 @@ final class Store: ObservableObject {
             data.trial = data.trial.merging(backup)
         }
         if !data.trial.completedIDs.isEmpty { TrialKeychain.save(data.trial) }
+        // Old saves record free completions reliably. Stats can include early finishes.
+        if data.reviewProgress == nil {
+            data.reviewProgress = ReviewProgress(previousFreeWorkouts: data.trial.completedIDs.count)
+        }
         showingTimer = data.session != nil
         // StoreKit provides the proof of a paid unlock, not a writable local Boolean.
         entitlementListener = Task { [weak self] in
@@ -259,6 +268,7 @@ final class Store: ObservableObject {
         guard data.session == nil else { showingTimer = true; return }
         guard canStartWorkout else { openUpgrade(); return }
         now = Date()
+        reviewPending = false
         data.session = Session(workout)
         showingTimer = true
         if start { toggle() } else { persist() }
@@ -313,6 +323,7 @@ final class Store: ObservableObject {
         let usedFreeWorkout = data.trial.record(session, at: now, purchased: isPro)
         if usedFreeWorkout { TrialKeychain.save(data.trial) }
         if duration > 0, !data.history.contains(where: { $0.id == session.id }) {
+            reviewPending = data.reviewProgress?.record(session, at: now) == true
             data.history.insert(ResultEntry(id: session.id, date: end, workout: session.workout, duration: duration, laps: session.laps), at: 0)
         }
         reset(close: true)

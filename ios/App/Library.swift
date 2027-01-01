@@ -460,6 +460,11 @@ struct SettingsView: View {
             } footer: {
                 Text("Live Activity shows total workout time. With alerts enabled, iOS can signal changes when the app is in the background. Focus, silent mode and notification settings can suppress sound. For long workouts we schedule the next 59 changes and the finish. Reopen to refresh. Keep the app open for voice and countdown cues.")
             }
+            Section("App Store") {
+                Link(destination: URL(string: "https://apps.apple.com/app/id6854870540?action=write-review")!) {
+                    Label("Rate This App", systemImage: "star")
+                }
+            }
             Section("Discover FlexiBeast") {
                 Link(destination: URL(string: "https://www.flexibeast.co.uk")!) {
                     Label("Visit FlexiBeast", systemImage: "arrow.up.right.square")
@@ -475,6 +480,7 @@ struct SettingsView: View {
                             Text("Only GoPro opens the upgrade screen; the green Pro indicator simply confirms your lifetime access.")
                             Text("Add or subtract 15, 30, 45 or 60 seconds; the named quick-time field is clearer.")
                             Text("Interval controls share a consistent design, with Rest between sets clearly labelled.")
+                            Text("Rate the app from Settings or after a completed workout.")
                             Text("Settings confirms lifetime access and introduces the parent FlexiBeast app.")
                             Text("The installed icon is labelled WT. The full app name remains available for discovery.")
                         }
@@ -504,7 +510,7 @@ struct SettingsView: View {
                             .padding()
                     }.navigationTitle("Privacy")
                 }
-                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.03") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "7")").foregroundStyle(.secondary)
+                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.03") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "8")").foregroundStyle(.secondary)
             }
         }.navigationTitle("Settings")
     }
