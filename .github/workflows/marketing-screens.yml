@@ -1,0 +1,97 @@
+name: Native App Store screenshot captures
+on:
+  push:
+    branches: [marketing/native-screens-1.02]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: macos-26
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare screenshot-only launch states
+        working-directory: ios
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('App/Main.swift')
+          s = p.read_text()
+          s = s.replace('struct Root: View {\n    @EnvironmentObject private var store: Store', '''struct Root: View {
+              @EnvironmentObject private var store: Store
+              private static let capture = ProcessInfo.processInfo.environment["WTP_CAPTURE"] ?? ""
+              @State private var selected = capture == "Workouts" ? 1 : capture == "Stats" ? 2 : capture == "Voice" ? 3 : 0
+              @State private var homePath: [String] = ["QuickTimes", "Builder"].contains(capture) ? [capture] : []''')
+          s = s.replace('TabView {\n            NavigationStack { Home() }.tabItem { Label("Home", systemImage: "house.fill") }\n            NavigationStack { LibraryView() }.tabItem { Label("Workouts", systemImage: "dumbbell.fill") }\n            NavigationStack { Stats() }.tabItem { Label("Stats", systemImage: "chart.bar.fill") }\n            NavigationStack { SettingsView() }.tabItem { Label("Settings", systemImage: "gearshape") }', '''TabView(selection: $selected) {
+                  NavigationStack(path: $homePath) {
+                      Home().navigationDestination(for: String.self) { path in
+                          if path == "QuickTimes" { QuickTimesList() }
+                          else { Builder(workout: .preset(.circuit)) }
+                      }
+                  }.tabItem { Label("Home", systemImage: "house.fill") }.tag(0)
+                  NavigationStack { LibraryView() }.tabItem { Label("Workouts", systemImage: "dumbbell.fill") }.tag(1)
+                  NavigationStack { Stats() }.tabItem { Label("Stats", systemImage: "chart.bar.fill") }.tag(2)
+                  NavigationStack { SettingsView() }.tabItem { Label("Settings", systemImage: "gearshape") }.tag(3)''')
+          # Explicit qualification ensures static capture is valid in stored property initializers.
+          s = s.replace('selected = capture == "Workouts" ? 1 : capture == "Stats" ? 2 : capture == "Voice" ? 3 : 0', 'selected = Root.capture == "Workouts" ? 1 : Root.capture == "Stats" ? 2 : Root.capture == "Voice" ? 3 : 0')
+          s = s.replace('["QuickTimes", "Builder"].contains(capture) ? [capture] : []', '["QuickTimes", "Builder"].contains(Root.capture) ? [Root.capture] : []')
+          p.write_text(s)
+          p = Path('App/Store.swift')
+          s = p.read_text()
+          marker = '        showingTimer = data.session != nil'
+          assert marker in s
+          s = s.replace(marker, '''        if let capture = ProcessInfo.processInfo.environment["WTP_CAPTURE"] {
+                      data = TrainingData()
+                      data.options.theme = capture == "Dark" ? "Dark" : "Light"
+                      data.options.live = false
+                      if ["Tabata", "Basic", "Dark"].contains(capture) {
+                          let kind: Kind = capture == "Basic" ? .basic : .tabata
+                          var session = Session(.preset(kind))
+                          if capture != "Basic" { session.resume(Date().addingTimeInterval(-62)) }
+                          data.session = session
+                      }
+                      if capture == "Workouts" {
+                          var w = Workout.preset(.circuit)
+                          w.name = "Full body circuit"; w.favourite = true
+                          data.library = [w]
+                      }
+                      if capture == "Stats" {
+                          let examples: [(Kind, Int, Double)] = [(.hiit, 0, 960), (.tabata, 1, 240), (.run, 2, 1800), (.circuit, 4, 1200), (.emom, 6, 600)]
+                          data.history = examples.map { kind, days, duration in
+                              ResultEntry(id: UUID(), date: Calendar.current.date(byAdding: .day, value: -days, to: Date())!, workout: .preset(kind), duration: duration, laps: [])
+                          }
+                          data.trial = TrialLedger(completedIDs: data.history.map(\\.id))
+                      }
+                      if capture == "Upgrade" { showingUpgrade = true }
+                  }
+          ''' + marker)
+          p.write_text(s)
+          PY
+      - name: Compile native app
+        working-directory: ios
+        run: |
+          xcodebuild -project WorkoutTimerPro.xcodeproj -scheme WorkoutTimerPro -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/build.log" 2>&1 || (tail -150 "$RUNNER_TEMP/build.log"; exit 1)
+      - name: Capture genuine native screens
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=[d for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"] in ("iPhone 17 Pro","iPhone 16 Pro")]; print(d[0]["udid"])')
+          xcrun simctl boot "$device" || true
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl status_bar "$device" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          xcrun simctl install "$device" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/WorkoutTimerPro.app"
+          mkdir -p "$RUNNER_TEMP/screens"
+          bundle=net.flyingmile.workouttimerpro
+          for screen in Home Tabata Basic QuickTimes Voice Builder Stats Workouts Dark; do
+            xcrun simctl terminate "$device" "$bundle" || true
+            SIMCTL_CHILD_WTP_CAPTURE="$screen" xcrun simctl launch "$device" "$bundle"
+            sleep 3
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/screens/$screen.png"
+          done
+      - name: Upload original native captures
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-app-store-captures
+          path: ${{ runner.temp }}/screens
+          retention-days: 3
