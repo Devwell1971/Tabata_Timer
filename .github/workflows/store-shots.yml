@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   capture:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +23,7 @@ jobs:
           trap 'rm -rf "$work"' EXIT
           python3 StoreKitShots/prepare.py ios "$work/ios"
           xcrun swiftc StoreKitShots/Check.swift -o "$work/check"
-          xcodebuild -quiet -project "$work/ios/WorkoutTimerPro.xcodeproj" -scheme WorkoutTimerPro -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$work/Build" CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -quiet -project "$work/ios/WorkoutTimerPro.xcodeproj" -scheme WorkoutTimerPro -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$work/Build" ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO build
           # No foldable device support on this image. Capture the two conventional devices only.
           python3 - "$work/capture.py" <<'PY'
           import sys, pathlib
