@@ -1,4 +1,4 @@
-name: Native iPhone checks
+name: Native iPhone and iPad checks
 on:
   push:
     branches: [feature/workout-timer-pro-ios, main]
@@ -19,7 +19,7 @@ jobs:
         working-directory: ios
         run: swiftc Shared/Engine.swift Tests/main.swift -o /tmp/check && /tmp/check
   simulator:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 15
     defaults:
       run:
@@ -31,34 +31,56 @@ jobs:
       - name: Compile app and Live Activity
         run: |
           set -eo pipefail
+          for app in /Applications/Xcode_27*.app; do
+            [[ -d "$app" ]] || continue
+            echo "$app"
+          done
+          selected=$(python3 - <<'PY'
+          import glob, re
+          apps = []
+          for app in glob.glob('/Applications/Xcode_27*.app'):
+              m = re.fullmatch(r'/Applications/Xcode_(27\.\d+(?:\.\d+)?)\.app', app)
+              if m:
+                  apps.append((tuple(map(int, m[1].split('.'))), app))
+          print(max(apps)[1] if apps else '')
+          PY
+          )
+          if [[ -n "$selected" ]]; then
+            export DEVELOPER_DIR="$selected/Contents/Developer"
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
           xcodebuild -version
+          python3 -c 'import sys; assert tuple(map(int, sys.argv[1].split(".")[:2])) >= (27,1), "iOS 27.1+ SDK required"' "$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          python3 Tests/check_release.py
           xcodebuild -project WorkoutTimerPro.xcodeproj -scheme WorkoutTimerPro -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO build
-      - name: Launch in an available iPhone simulator
+      - name: Launch on iPhone and iPad
         run: |
           set -euo pipefail
-          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"].startswith("iPhone") and d["state"]=="Shutdown"))')
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/WorkoutTimerPro.app"
-          bundle=net.flyingmile.workouttimerpro
-          initial=$(xcrun simctl launch --stdout="$RUNNER_TEMP/timer.log" "$device" "$bundle")
-          echo "$initial"
-          for attempt in {1..30}; do
-            if grep -qsF '[WorkoutTimer] Home appeared' "$RUNNER_TEMP/timer.log"; then break; fi
-            sleep 1
+          for family in iPhone iPad; do
+            device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for ds in reversed(list(json.load(sys.stdin)["devices"].values())) for d in ds if d["name"].startswith(sys.argv[1]) and d["state"]=="Shutdown"))' "$family")
+            xcrun simctl boot "$device"
+            xcrun simctl bootstatus "$device" -b
+            xcrun simctl install "$device" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/WorkoutTimerPro.app"
+            bundle=net.flyingmile.workouttimerpro
+            initial=$(xcrun simctl launch --stdout="$RUNNER_TEMP/$family.log" "$device" "$bundle")
+            echo "$initial"
+            for attempt in {1..30}; do
+              if grep -qsF '[WorkoutTimer] Home appeared' "$RUNNER_TEMP/$family.log"; then break; fi
+              sleep 1
+            done
+            cat "$RUNNER_TEMP/$family.log"
+            sleep 2
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/Home-$family.png"
+            swift Tests/HomeScreen.swift "$RUNNER_TEMP/Home-$family.png"
+            test "$initial" = "$(xcrun simctl launch "$device" "$bundle")"
+            xcrun simctl terminate "$device" "$bundle"
+            xcrun simctl shutdown "$device"
           done
-          cat "$RUNNER_TEMP/timer.log"
-          sleep 2
-          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/Home.png"
-          swift Tests/HomeScreen.swift "$RUNNER_TEMP/Home.png"
-          test "$initial" = "$(xcrun simctl launch "$device" "$bundle")"
-          xcrun simctl terminate "$device" "$bundle"
-          xcrun simctl shutdown "$device"
       - name: Save simulator screenshot for inspection
         if: always() && !cancelled()
         uses: actions/upload-artifact@v4
         with:
-          name: iPhone-home
-          path: ${{ runner.temp }}/Home.png
+          name: universal-home
+          path: ${{ runner.temp }}/Home-*.png
           if-no-files-found: ignore
           retention-days: 3
