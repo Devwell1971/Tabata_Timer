@@ -8,28 +8,32 @@ permissions:
   contents: read
 jobs:
   capture:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Capture native application with sample sessions
+      - name: Capture iPad and iPhone with the installed iOS simulator
         run: |
-          selected=$(python3 - <<'PY'
-          import glob, re
-          apps = []
-          for app in glob.glob('/Applications/Xcode_27*.app'):
-              m = re.fullmatch(r'/Applications/Xcode_(27\.\d+(?:\.\d+)?)\.app', app)
-              if m:
-                  apps.append((tuple(map(int, m[1].split('.'))), app))
-          print(max(apps)[1] if apps else '')
-          PY
-          )
-          if [[ -n "$selected" ]]; then export DEVELOPER_DIR="$selected/Contents/Developer"; fi
+          set -euo pipefail
           xcodebuild -version
           xcrun simctl list runtimes
-          bash StoreKitShots/run.sh
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          python3 StoreKitShots/prepare.py ios "$work/ios"
+          xcrun swiftc StoreKitShots/Check.swift -o "$work/check"
+          xcodebuild -quiet -project "$work/ios/WorkoutTimerPro.xcodeproj" -scheme WorkoutTimerPro -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$work/Build" CODE_SIGNING_ALLOWED=NO build
+          # No foldable device support on this image. Capture the two conventional devices only.
+          python3 - "$work/capture.py" <<'PY'
+          import sys, pathlib
+          source = pathlib.Path("StoreKitShots/capture.py").read_text()
+          assert source.count("for family,pattern in devices.items():") == 1
+          source = source.replace("for family,pattern in devices.items():", "for family in ('iPad', 'iPhone'):\n    pattern = devices[family]")
+          source = source.replace("<27:continue", "<26:continue")
+          pathlib.Path(sys.argv[1]).write_text(source)
+          PY
+          python3 -u "$work/capture.py" "$PWD/StoreKitShots/Results" "$work/Build/Build/Products/Debug-iphonesimulator/WorkoutTimerPro.app" "$work/check"
       - uses: actions/upload-artifact@v4
         if: always() && !cancelled()
         with:
