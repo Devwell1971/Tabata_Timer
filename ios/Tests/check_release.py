@@ -31,7 +31,21 @@ assert 'store.isPro' in badge and 'store.entitlementChecked' in badge
 assert 'Text("GoPro")' in badge and 'Text("Pro")' in badge
 assert '.frame(minHeight: 24)' in badge and '.frame(minWidth: 44, minHeight: 44' in badge
 assert ".background(" in badge and badge.index(".background(") < badge.index(".frame(minWidth: 44, minHeight: 44")
-assert 'Button { store.openUpgrade() }' in badge
+# The checking and paid states must not contain buttons, tap gestures, or upgrade actions.
+checking, paid = badge.split("if !store.entitlementChecked {", 1)[1].split("} else if store.isPro {", 1)
+paid, free = paid.split("} else {", 1)
+free, shared_style = free.split("private func capsule", 1)
+for passive in (checking, paid, shared_style):
+    assert "Button {" not in passive and "openUpgrade()" not in passive and ".onTapGesture" not in passive
+    assert ".accessibilityHint" not in passive
+assert 'Text("Checking")' in checking and 'Text("Pro")' in paid
+assert 'capsule(tint: .green)' in paid and '.accessibilityLabel("Pro, lifetime access purchased")' in paid
+assert 'Button {' in free and 'Text("GoPro")' in free
+assert "guard store.entitlementChecked, !store.isPro else { return }" in free
+assert free.index("guard store.entitlementChecked") < free.index("store.openUpgrade()")
+assert badge.count("store.openUpgrade()") == 1
+assert "Only GoPro opens the upgrade screen" in settings
+
 assert 'else if store.isPro' in settings and 'Lifetime access purchased' in settings
 assert settings.index("Visit FlexiBeast") < settings.index("FlexiBeast is our parent app")
 assert "Then pay once for lifetime unlimited workouts." in settings and "Then pay once for lifetime unlimited workouts." in main
@@ -54,7 +68,7 @@ assert info["CFBundleShortVersionString"] == "$(MARKETING_VERSION)"
 assert info["CFBundleVersion"] == "$(CURRENT_PROJECT_VERSION)"
 assert '"Workout timer", "Timer", "WT"' in main and "CSSearchableIndex.default().indexSearchableItems" in main
 assert re.findall(r"MARKETING_VERSION\s*=\s*([^;]+);", project) == ["1.03"] * 4
-assert re.findall(r"CURRENT_PROJECT_VERSION\s*=\s*([^;]+);", project) == ["6"] * 4
+assert re.findall(r"CURRENT_PROJECT_VERSION\s*=\s*([^;]+);", project) == ["7"] * 4
 assert sorted(re.findall(r"PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^;]+);", project)) == sorted(["net.flyingmile.workouttimerpro"] * 2 + ["net.flyingmile.workouttimerpro.live"] * 2)
 
 for file in ios.rglob("*"):
@@ -68,5 +82,5 @@ for file in ios.rglob("*"):
             for asset in metadata.get("images", []):
                 if "filename" in asset:
                     assert (file.parent / asset["filename"]).is_file(), asset["filename"]
-print("PASS: 1.03 build 6 source layout, actions, entitlement wiring, timer controls, native search metadata and project/asset configuration.")
+print("PASS: 1.03 build 7 source layout, actions, entitlement wiring, timer controls, native search metadata and project/asset configuration.")
 print("Not a compiled iOS build or device test.")

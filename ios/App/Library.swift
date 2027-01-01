@@ -472,6 +472,7 @@ struct SettingsView: View {
                     List {
                         Section("1.03 · Cleaner timers and simpler access") {
                             Text("The cleaner Home screen aligns compact GoPro and Pro access indicators with My quick times, with + Time and All saved times below the cards and direct Run/walk and Circuit shortcuts.")
+                            Text("Only GoPro opens the upgrade screen; the green Pro indicator simply confirms your lifetime access.")
                             Text("Add or subtract 15, 30, 45 or 60 seconds; the named quick-time field is clearer.")
                             Text("Interval controls share a consistent design, with Rest between sets clearly labelled.")
                             Text("Settings confirms lifetime access and introduces the parent FlexiBeast app.")
@@ -503,7 +504,7 @@ struct SettingsView: View {
                             .padding()
                     }.navigationTitle("Privacy")
                 }
-                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.03") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "6")").foregroundStyle(.secondary)
+                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.03") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "7")").foregroundStyle(.secondary)
             }
         }.navigationTitle("Settings")
     }

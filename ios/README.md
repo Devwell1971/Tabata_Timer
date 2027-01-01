@@ -1,6 +1,6 @@
 # Workout Timer Pro by Flexibeast
 
-Version 1.03 (build 6), prepared for review (not deployed). Native SwiftUI iPhone project, iOS 17 or later. The app and its Live Activity use Apple frameworks. There are no package downloads, API keys, logins or server services. The website in the repository root can be developed separately.
+Version 1.03 (build 7), prepared for review (not deployed). Native SwiftUI iPhone project, iOS 17 or later. The app and its Live Activity use Apple frameworks. There are no package downloads, API keys, logins or server services. The website in the repository root can be developed separately.
 
 ## Open on a Mac
 
@@ -14,7 +14,8 @@ The installed iPhone label is WT; retain the existing App Store listing name and
 
 ## Version 1.03 — design review changes
 
-- Build 6 incorporates the approved Design Revision 4: the compact GoPro / Pro indicator sits to the right of My quick times in the same heading row, with a minimum 44-point touch target. The full Home content starts directly below the status area; the bottom tab bar remains fixed. The + Time control is below the saved cards on the left, opposite All saved times on the right. Verified ownership determines the Pro indicator; the free workout balance and lifetime offer remain in Settings and the GoPro upgrade sheet.
+- Build 7 corrects the Home badge interaction: GoPro opens the upgrade sheet, while the green Pro badge and Checking state are passive, non-button status indicators. A tap-time entitlement guard also prevents opening the upgrade sheet if lifetime access has just been verified. The original paid Settings status and Restore purchases controls remain unchanged.
+- Build 6 incorporated the approved Design Revision 4: the compact GoPro / Pro indicator sits to the right of My quick times in the same heading row, with a minimum 44-point touch target for GoPro. The full Home content starts directly below the status area; the bottom tab bar remains fixed. The + Time control is below the saved cards on the left, opposite All saved times on the right. Verified ownership determines the Pro indicator; the free workout balance and lifetime offer remain in Settings and the GoPro upgrade sheet.
 - Home has direct-access Run/walk and Circuit tiles and no product or Quick start heading.
 - Numeric timer editing and basic saved quick times use matching signed +15/+30/+45/+60 and -15/-30/-45/-60 second adjustments. Numeric bounds and the direct number pad remain unchanged.
 - All timer types share the same interval-option styling in their workout editors; Rest between sets replaces Set break without changing duration calculations. The quick-time name is visibly editable.
@@ -69,7 +70,7 @@ xcodebuild -project WorkoutTimerPro.xcodeproj -scheme WorkoutTimerPro -configura
 
 On a physical iPhone, check the following in both appearance modes.
 
-- Compare Home to the approved 1.03 Design Revision 4: heading and compact access badge on the same row, no extra top gap, + Time below cards at left, All saved times at right, Run/walk and Circuit visible and bottom tabs fixed. Confirm the badge has an easy tap target, including on a smaller screen and with larger text.
+- Compare Home to the approved 1.03 Design Revision 4: heading and compact access badge on the same row, no extra top gap, + Time below cards at left, All saved times at right, Run/walk and Circuit visible and bottom tabs fixed. Confirm GoPro has an easy tap target, including on a smaller screen and with larger text. After a verified purchase, tap the green Pro badge repeatedly and verify it does nothing, including no upgrade sheet and no VoiceOver button action. The Checking indicator is also non-interactive while ownership is being verified.
 - With no presets, use + Time and Save your first time; with at least three presets, add, edit, load and view all saved times. Check that named quick times still persist, including different timer types.
 - In Apple’s sandbox, verify GoPro and the free balance before purchase, green Pro and Lifetime access purchased after a verified purchase, restore and revocation. Check no changes to the existing purchase product or trial consumption.
 

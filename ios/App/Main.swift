@@ -178,35 +178,54 @@ struct WorkoutRow: View {
 
 struct HomeAccessBadge: View {
     @EnvironmentObject private var store: Store
+
     var body: some View {
-        Button { store.openUpgrade() } label: {
-            HStack(spacing: 4) {
-                if !store.entitlementChecked {
-                    ProgressView().controlSize(.mini)
-                    Text("Checking")
-                } else if store.isPro {
-                    Image(systemName: "checkmark.seal.fill")
-                    Text("Pro")
-                } else {
+        if !store.entitlementChecked {
+            capsule(tint: .brand) {
+                ProgressView().controlSize(.mini)
+                Text("Checking")
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Checking lifetime access")
+            .accessibilityIdentifier("home.accessBadge")
+        } else if store.isPro {
+            // Paid access is a status indicator, not an upgrade button.
+            capsule(tint: .green) {
+                Image(systemName: "checkmark.seal.fill")
+                Text("Pro")
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Pro, lifetime access purchased")
+            .accessibilityIdentifier("home.accessBadge")
+        } else {
+            Button {
+                guard store.entitlementChecked, !store.isPro else { return }
+                store.openUpgrade()
+            } label: {
+                capsule(tint: .brand) {
                     Text("GoPro")
                     Image(systemName: "chevron.right").font(.caption2.bold())
                 }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("GoPro, \(store.trialRemaining) of 10 free workouts left")
+            .accessibilityHint("View the one-time upgrade and remaining free workouts")
+            .accessibilityIdentifier("home.accessBadge")
+        }
+    }
+
+    private func capsule<Content: View>(tint: Color, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 4, content: content)
             .font(.caption2.bold())
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .frame(minHeight: 24)
-            .foregroundStyle(store.isPro ? Color.green : Color.brand)
-            .background((store.isPro ? Color.green : Color.brand).opacity(0.10), in: Capsule())
-            .overlay(Capsule().strokeBorder((store.isPro ? Color.green : Color.brand).opacity(0.25)))
-            // Keep the capsule visually compact without shrinking its touch target.
+            .foregroundStyle(tint)
+            .background(tint.opacity(0.10), in: Capsule())
+            .overlay(Capsule().strokeBorder(tint.opacity(0.25)))
+            // Keep the capsule visually compact and the GoPro touch target at least 44 points.
             .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
-        .accessibilityLabel(!store.entitlementChecked ? "Checking lifetime access" :
-                            store.isPro ? "Pro, lifetime access purchased" : "GoPro, \(store.trialRemaining) of 10 free workouts left")
-        .accessibilityHint(store.isPro ? "Manage lifetime access" : "View the one-time upgrade and remaining free workouts")
-        .accessibilityIdentifier("home.accessBadge")
     }
 }
 
