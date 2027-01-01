@@ -1,0 +1,39 @@
+name: Capture Workout Timer Pro 1.04 screenshots
+on:
+  push:
+    branches: [assets/wtp-104-screens]
+    paths: ['StoreKitShots/**', '.github/workflows/store-shots.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: xcode-27
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Capture native application with sample sessions
+        run: |
+          selected=$(python3 - <<'PY'
+          import glob, re
+          apps = []
+          for app in glob.glob('/Applications/Xcode_27*.app'):
+              m = re.fullmatch(r'/Applications/Xcode_(27\.\d+(?:\.\d+)?)\.app', app)
+              if m:
+                  apps.append((tuple(map(int, m[1].split('.'))), app))
+          print(max(apps)[1] if apps else '')
+          PY
+          )
+          if [[ -n "$selected" ]]; then export DEVELOPER_DIR="$selected/Contents/Developer"; fi
+          xcodebuild -version
+          xcrun simctl list runtimes
+          bash StoreKitShots/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: Native-Store-Screens
+          path: StoreKitShots/Results/*/*.png
+          retention-days: 5
+          if-no-files-found: warn
