@@ -1,16 +1,26 @@
 # Workout Timer Pro by Flexibeast
 
-Version 1.02 (build 4). Native SwiftUI iPhone project, iOS 17 or later. The app and its Live Activity use Apple frameworks. There are no package downloads, API keys, logins or server services. The website in the repository root can be developed separately.
+Version 1.03 (build 6), prepared for review (not deployed). Native SwiftUI iPhone project, iOS 17 or later. The app and its Live Activity use Apple frameworks. There are no package downloads, API keys, logins or server services. The website in the repository root can be developed separately.
 
 ## Open on a Mac
 
-1. Download this branch from GitHub using Code → Download ZIP. Unzip and open `ios/WorkoutTimerPro.xcodeproj`.
+1. Unzip the prepared source package and open `ios/WorkoutTimerPro.xcodeproj`. Keep your existing project and signing settings backed up.
 2. Choose the WorkoutTimerPro scheme and an iPhone simulator, then press ⌘R. Allow Xcode to install the iOS simulator runtime if needed.
-3. For a physical phone, add your Apple Account in Xcode Settings. In Signing & Capabilities select the same Team and automatic signing for both WorkoutTimerPro and WorkoutLive. The draft identifiers are `net.flyingmile.workouttimerpro` and `net.flyingmile.workouttimerpro.live`. If the first is unavailable, use your own identifier and keep the extension's .live suffix.
+3. For a physical phone, add your Apple Account in Xcode Settings. In Signing & Capabilities select the same Team and automatic signing for both WorkoutTimerPro and WorkoutLive. The existing identifiers are `net.flyingmile.workouttimerpro` and `net.flyingmile.workouttimerpro.live`. Keep both unchanged for the existing App Store app and its lifetime purchase.
 4. Connect the iPhone, trust the Mac, select the phone as the destination and follow Xcode's Developer Mode prompts. Press ⌘R.
 5. In the app's Settings, enable Lock Screen alerts and grant permission. Live Activities must also be allowed on the device.
 
-The in-app name is Workout Timer Pro by Flexibeast. Proposed App Store fields are “Workout Timer Pro” and “by Flexibeast”. No name reservation, signing identity or store record is included.
+The installed iPhone label is WT; retain the existing App Store listing name and storefront keywords. Core Spotlight indexes only the public app landing page under the full name, with timer-related keywords. The device’s Search settings and ranking may affect results. Open the app once and test “Workout timer” and “Timer” on a physical iPhone, and verify App Store discovery separately. No store metadata or signing identity is changed by this source package.
+
+## Version 1.03 — design review changes
+
+- Build 6 incorporates the approved Design Revision 4: the compact GoPro / Pro indicator sits to the right of My quick times in the same heading row, with a minimum 44-point touch target. The full Home content starts directly below the status area; the bottom tab bar remains fixed. The + Time control is below the saved cards on the left, opposite All saved times on the right. Verified ownership determines the Pro indicator; the free workout balance and lifetime offer remain in Settings and the GoPro upgrade sheet.
+- Home has direct-access Run/walk and Circuit tiles and no product or Quick start heading.
+- Numeric timer editing and basic saved quick times use matching signed +15/+30/+45/+60 and -15/-30/-45/-60 second adjustments. Numeric bounds and the direct number pad remain unchanged.
+- All timer types share the same interval-option styling in their workout editors; Rest between sets replaces Set break without changing duration calculations. The quick-time name is visibly editable.
+- Settings shows verified lifetime purchase status, introduces the parent app, and contains the new What’s new entry.
+- Home Screen icon label is WT; full-name and timer discovery metadata are indexed locally using Core Spotlight. Existing App Store metadata, product ID and bundle identifiers remain unchanged.
+- Before TestFlight, build both targets, test Dark and Light mode, test GoPro/Pro with sandbox purchase/restore/refund and check Search discovery on an actual phone. No live deployment has been made.
 
 ## Version 1.02 — ten-workout trial and Lifetime Pro
 
@@ -27,7 +37,7 @@ The in-app name is Workout Timer Pro by Flexibeast. Proposed App Store fields ar
 4. Xcode local testing: use File → New → File → StoreKit Configuration File, create a non-consumable product using the exact product ID above, with the UK price £4.99. In Edit Scheme → Run → Options select that configuration only for local testing. TestFlight uses Apple's sandbox rather than the local configuration.
 5. Test fresh installation (10 remaining); reset/discard/partial save (unchanged); 1st completion (9 left); tenth completion (0 left); next start (blocked); cancel/pending purchase (still blocked); verify purchase (unlimited); restore on a fresh device with the same sandbox Apple Account; revoke/refund a sandbox purchase and verify access is refreshed. Also check history deletion, paused or background completion, offline trial continuation, stopwatch finish and persistence after relaunch. To repeat a fresh trial in development, use a new/erased simulator.
 
-The code is on the native iOS development branch and should not be released until signing, product configuration and the iPhone sandbox tests are complete.
+This package is a prepared native iOS source revision only; it has not been pushed, built, archived, uploaded or deployed. Do not release until signing, product configuration and iPhone sandbox tests are complete.
 
 ## Version 1.01 review
 
@@ -48,15 +58,20 @@ Build 3: Voice coach defaults to on, including a one-time migration from older s
 
 ## Checks before TestFlight
 
-Run these commands from the ios folder with Xcode selected as the active developer directory.
+Run the optional source and metadata check from the ios folder (Python 3), then the native checks with Xcode selected as the active developer directory.
 
 ```sh
+python3 Tests/check_release.py
 swiftc Shared/Engine.swift Tests/main.swift -o /tmp/workout-timer-check
 /tmp/workout-timer-check
 xcodebuild -project WorkoutTimerPro.xcodeproj -scheme WorkoutTimerPro -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```
 
 On a physical iPhone, check the following in both appearance modes.
+
+- Compare Home to the approved 1.03 Design Revision 4: heading and compact access badge on the same row, no extra top gap, + Time below cards at left, All saved times at right, Run/walk and Circuit visible and bottom tabs fixed. Confirm the badge has an easy tap target, including on a smaller screen and with larger text.
+- With no presets, use + Time and Save your first time; with at least three presets, add, edit, load and view all saved times. Check that named quick times still persist, including different timer types.
+- In Apple’s sandbox, verify GoPro and the free balance before purchase, green Pro and Lifetime access purchased after a verified purchase, restore and revocation. Check no changes to the existing purchase product or trial consumption.
 
 - Run a countdown, change its duration and test the stopwatch with two laps. Confirm a paused timer stays paused across relaunch.
 - Try all three sounds and the voice coach with music playing through the speaker and Bluetooth headphones. Verify mute, incoming calls and audio route changes.

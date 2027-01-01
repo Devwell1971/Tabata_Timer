@@ -133,7 +133,7 @@ final class Cues: NSObject, AVAudioPlayerDelegate {
         activate()
         var test = options
         test.sound = true; test.voice = true; test.haptics = false
-        cue("Warm up. Work. Rest. Set break. Cool down. Workout complete. Great job!", options: test)
+        cue("Warm up. Work. Rest. Rest between sets. Cool down. Workout complete. Great job!", options: test)
     }
 
     // The delegate fires once the actual cue finishes, regardless of selected sound length.

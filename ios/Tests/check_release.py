@@ -1,0 +1,72 @@
+"""Source and metadata regressions. Run with Python 3; not an iOS runtime test."""
+from pathlib import Path
+import json, plistlib, re, xml.etree.ElementTree as ET
+
+ios = Path(__file__).resolve().parents[1]
+main = (ios / "App/Main.swift").read_text()
+library = (ios / "App/Library.swift").read_text()
+timer = (ios / "App/TimerScreen.swift").read_text()
+store = (ios / "App/Store.swift").read_text()
+engine = (ios / "Shared/Engine.swift").read_text()
+project = (ios / "WorkoutTimerPro.xcodeproj/project.pbxproj").read_text()
+
+def section(source, start, end):
+    return source.split(start, 1)[1].split(end, 1)[0]
+
+home = section(main, "struct Home: View", "struct WorkoutRow: View")
+quick = section(library, "struct QuickTimesSection: View", "struct QuickTimeTile: View")
+badge = section(main, "struct HomeAccessBadge: View", "struct LifetimeUpgradeView: View")
+settings = section(library, "struct SettingsView: View", "\n// END-OF-FILE")
+assert "QuickTimesSection()" in home and "HomeAccessBadge()" not in home
+assert ".padding(.top, 0)" in home and ".toolbar(.hidden, for: .navigationBar)" in home
+assert "Quick start" not in home and "Workout Timer Pro" not in home
+assert "[Kind.basic, .tabata, .hiit, .emom, .run, .circuit]" in home
+assert 'kind == .run ? "Run/walk"' in home and "Custom intervals" in home
+assert quick.index('Text("My quick times")') < quick.index("HomeAccessBadge()") < quick.index("if store.data.quickTimes.isEmpty")
+assert quick.index("QuickTimeTile(workout: workout") < quick.index('Label("Time", systemImage: "plus")') < quick.index('Label("All saved times (')
+assert 'Button { editor = .new() }' in quick
+assert 'NavigationLink { QuickTimesList() }' in quick
+assert 'QuickTimeEditor(request: request)' in quick and 'store.open(workout)' in quick
+assert 'store.isPro' in badge and 'store.entitlementChecked' in badge
+assert 'Text("GoPro")' in badge and 'Text("Pro")' in badge
+assert '.frame(minHeight: 24)' in badge and '.frame(minWidth: 44, minHeight: 44' in badge
+assert ".background(" in badge and badge.index(".background(") < badge.index(".frame(minWidth: 44, minHeight: 44")
+assert 'Button { store.openUpgrade() }' in badge
+assert 'else if store.isPro' in settings and 'Lifetime access purchased' in settings
+assert settings.index("Visit FlexiBeast") < settings.index("FlexiBeast is our parent app")
+assert "Then pay once for lifetime unlimited workouts." in settings and "Then pay once for lifetime unlimited workouts." in main
+assert "Restore purchases" in settings
+assert 'Section("1.03 ·' in settings and 'with + Time and All saved times below the cards' in settings
+assert 'net.flyingmile.workouttimerpro.lifetime' in store and 'StoreKit.Transaction.currentEntitlements' in store
+assert 'case .verified(let transaction)' in store and 'transaction.revocationDate == nil' in store
+assert 'let steps = [15, 30, 45, 60]' in timer and timer.index("row(sign: 1)") < timer.index("row(sign: -1)")
+assert 'onAdjust(sign * seconds)' in timer
+assert 'Text("Set time").font(.headline)' in timer
+assert 'Text("Timer name")' in library and 'TextField("Enter a name"' in library
+assert 'Image(systemName: "pencil")' in section(library, "struct QuickTimeEditor: View", "struct Stats: View")
+assert 'SecondsRow(title: "Rest", subtitle: "Between sets"' in library
+assert 'add(.recovery, "Rest", recovery' in engine
+
+info = plistlib.loads((ios / "App/Info.plist").read_bytes())
+assert info["CFBundleDisplayName"] == "WT"
+assert info["CFBundleSpokenName"] == "Workout Timer Pro"
+assert info["CFBundleShortVersionString"] == "$(MARKETING_VERSION)"
+assert info["CFBundleVersion"] == "$(CURRENT_PROJECT_VERSION)"
+assert '"Workout timer", "Timer", "WT"' in main and "CSSearchableIndex.default().indexSearchableItems" in main
+assert re.findall(r"MARKETING_VERSION\s*=\s*([^;]+);", project) == ["1.03"] * 4
+assert re.findall(r"CURRENT_PROJECT_VERSION\s*=\s*([^;]+);", project) == ["6"] * 4
+assert sorted(re.findall(r"PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^;]+);", project)) == sorted(["net.flyingmile.workouttimerpro"] * 2 + ["net.flyingmile.workouttimerpro.live"] * 2)
+
+for file in ios.rglob("*"):
+    if file.suffix in {".plist", ".xcprivacy"}:
+        plistlib.loads(file.read_bytes())
+    elif file.suffix == ".xcscheme":
+        ET.parse(file)
+    elif file.suffix == ".json":
+        metadata = json.loads(file.read_text())
+        if file.name == "Contents.json":
+            for asset in metadata.get("images", []):
+                if "filename" in asset:
+                    assert (file.parent / asset["filename"]).is_file(), asset["filename"]
+print("PASS: 1.03 build 6 source layout, actions, entitlement wiring, timer controls, native search metadata and project/asset configuration.")
+print("Not a compiled iOS build or device test.")

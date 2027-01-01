@@ -27,6 +27,13 @@ struct TrainingData: Codable {
         options = try c.decodeIfPresent(Options.self, forKey: .options) ?? Options()
         options.applyVoiceDefaultIfNeeded()
         session = try c.decodeIfPresent(Session.self, forKey: .session)
+        // Keep a previously saved session's timing/ID intact while refreshing its recovery label.
+        if var restoredSession = session {
+            for index in restoredSession.phases.indices where restoredSession.phases[index].role == .recovery {
+                restoredSession.phases[index].label = "Rest"
+            }
+            session = restoredSession
+        }
         // Missing field is an existing v1.0 installation; never replace its history or library.
         quickTimes = try c.decodeIfPresent([Workout].self, forKey: .quickTimes) ?? Workout.defaultQuickTimes
         trial = try c.decodeIfPresent(TrialLedger.self, forKey: .trial) ?? TrialLedger()

@@ -19,7 +19,15 @@ var custom = Workout.preset(.custom)
 custom.sets = 2; custom.rounds = 2; custom.warmup = 3; custom.cooldown = 5
 custom.recovery = 7; custom.exercises = "A, B, C"
 precondition(custom.total == 115)
-precondition(custom.phases().map(\.label) == ["Warm up","A","Rest","B","Set break","C","Rest","A","Cool down"])
+precondition(custom.phases().map(\.label) == ["Warm up","A","Rest","B","Rest","C","Rest","A","Cool down"])
+precondition(custom.phases().filter { $0.role == .recovery }.map(\.duration) == [7])
+// v1.03: all interval types retain recovery durations with the new visible Rest label.
+for kind in Kind.allCases where kind != .stopwatch {
+    var test = Workout.preset(kind)
+    test.sets = 2; test.recovery = 60
+    let recovery = test.phases().filter { $0.role == .recovery }
+    precondition(recovery.count == 1 && recovery[0].label == "Rest" && recovery[0].duration == 60)
+}
 custom.rest = 0; custom.rounds = 99
 var long = Session(custom); long.resume(start)
 precondition(long.pendingBoundaries(start).count == 60 && long.pendingBoundaries(start).last == long.phases.count - 1)
@@ -51,6 +59,18 @@ emom.setField(.rest, value: 15); precondition(emom.work == 45 && emom.rest == 15
 var short = Workout.preset(.basic)
 short.setField(.countdown, value: 0); precondition(short.work == 1)
 short.setField(.countdown, value: 100000); precondition(short.work == 86400)
+for delta in [15, 30, 45, 60, -15, -30, -45, -60] {
+    var test = Workout.preset(.basic)
+    test.setField(.countdown, value: test.work + delta)
+    precondition(test.work == 300 + delta)
+}
+var edge = Workout.preset(.basic)
+edge.setField(.countdown, value: 15)
+edge.setField(.countdown, value: edge.work - 60)
+precondition(edge.work == 1)
+edge.setField(.countdown, value: 86390)
+edge.setField(.countdown, value: edge.work + 60)
+precondition(edge.work == 86400)
 // Default-on voice and one-time migration, without losing other legacy preferences.
 precondition(Options().voice)
 let oldSettings = Data(#"{"theme":"Dark","sound":false,"voice":false,"haptics":true,"countdown":true,"awake":true,"alerts":false,"live":true,"tone":"Long horn"}"#.utf8)

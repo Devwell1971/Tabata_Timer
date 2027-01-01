@@ -94,7 +94,7 @@ struct Workout: Identifiable, Codable, Equatable {
                 add(.work, label, max(1, work), r, s)
                 if r < rounds || finalRest { add(.rest, kind == .run ? "Walk" : "Rest", rest, r, s) }
             }
-            if s < sets { add(.recovery, "Set break", recovery, rounds, s) }
+            if s < sets { add(.recovery, "Rest", recovery, rounds, s) }
         }
         add(.cooldown, "Cool down", cooldown)
         return result

@@ -1,6 +1,8 @@
 import SwiftUI
 import Combine
 import StoreKit
+import CoreSpotlight
+import UniformTypeIdentifiers
 
 extension Color {
     static let violet = Color(red: 0.42, green: 0.12, blue: 0.95)
@@ -56,14 +58,44 @@ struct WorkoutTimerProApp: App {
     }
 }
 
+// Index only the public timer landing screen, not any personal training data.
+private enum TimerSearch {
+    static let identifier = "net.flyingmile.workouttimerpro.home"
+    static func indexHome() {
+        guard CSSearchableIndex.isIndexingAvailable() else { return }
+        let attributes = CSSearchableItemAttributeSet(contentType: .content)
+        attributes.title = "Workout Timer Pro by FlexiBeast"
+        attributes.displayName = "Workout Timer Pro"
+        attributes.contentDescription = "Open your workout timer: countdown, stopwatch, Tabata, HIIT, EMOM, run/walk and circuit."
+        attributes.keywords = ["Workout timer", "Timer", "WT", "Tabata", "HIIT", "EMOM", "Circuit", "Run/walk", "Interval timer", "Stopwatch"]
+        let item = CSSearchableItem(uniqueIdentifier: identifier,
+                                    domainIdentifier: "net.flyingmile.workouttimerpro",
+                                    attributeSet: attributes)
+        item.expirationDate = .distantFuture
+        CSSearchableIndex.default().indexSearchableItems([item]) { error in
+            #if DEBUG
+            if let error { print("[WorkoutTimer] Spotlight indexing: \(error.localizedDescription)") }
+            #endif
+        }
+    }
+}
+
 struct Root: View {
     @EnvironmentObject private var store: Store
+    private enum Tab: Hashable { case home, workouts, stats, settings }
+    @State private var selectedTab: Tab = .home
     var body: some View {
-        TabView {
-            NavigationStack { Home() }.tabItem { Label("Home", systemImage: "house.fill") }
-            NavigationStack { LibraryView() }.tabItem { Label("Workouts", systemImage: "dumbbell.fill") }
-            NavigationStack { Stats() }.tabItem { Label("Stats", systemImage: "chart.bar.fill") }
-            NavigationStack { SettingsView() }.tabItem { Label("Settings", systemImage: "gearshape") }
+        TabView(selection: $selectedTab) {
+            NavigationStack { Home() }.tabItem { Label("Home", systemImage: "house.fill") }.tag(Tab.home)
+            NavigationStack { LibraryView() }.tabItem { Label("Workouts", systemImage: "dumbbell.fill") }.tag(Tab.workouts)
+            NavigationStack { Stats() }.tabItem { Label("Stats", systemImage: "chart.bar.fill") }.tag(Tab.stats)
+            NavigationStack { SettingsView() }.tabItem { Label("Settings", systemImage: "gearshape") }.tag(Tab.settings)
+        }
+        .task { TimerSearch.indexHome() }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            if activity.userInfo?[CSSearchableItemActivityIdentifier] as? String == TimerSearch.identifier {
+                selectedTab = .home
+            }
         }
         .tint(.brand)
         .fullScreenCover(isPresented: $store.showingTimer) { TimerScreen().environmentObject(store).tint(.brand) }
@@ -80,24 +112,18 @@ struct Home: View {
     @EnvironmentObject private var store: Store
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 0) {
-                    (Text("Workout Timer ") + Text("Pro").foregroundColor(.brand))
-                        .font(.system(size: 29, weight: .black)).lineLimit(1).minimumScaleFactor(0.65)
-                    (Text("by ") + Text("Flexibeast").foregroundColor(.brand)).font(.title3.bold())
-                }.italic().accessibilityElement(children: .ignore).accessibilityLabel("Workout Timer Pro by Flexibeast")
-                TrialStatusCard()
+            VStack(alignment: .leading, spacing: 12) {
                 QuickTimesSection()
-                Text("Quick start").font(.title.bold())
                 LazyVGrid(columns: [GridItem(.flexible()),GridItem(.flexible())], spacing: 12) {
-                    ForEach([Kind.basic, .tabata, .hiit, .emom]) { kind in
+                    ForEach([Kind.basic, .tabata, .hiit, .emom, .run, .circuit]) { kind in
                         Button {
                             store.open(.preset(kind))
                         } label: {
-                            VStack(spacing: 8) {
-                                Image(systemName: kind.symbol).font(.system(size: 35, weight: .semibold)).foregroundStyle(kind.tint)
-                                Text(kind.rawValue).font(.title3.bold()).foregroundStyle(.primary)
-                            }.frame(maxWidth: .infinity, minHeight: 104)
+                            VStack(spacing: 7) {
+                                Image(systemName: kind.symbol).font(.system(size: 32, weight: .semibold)).foregroundStyle(kind.tint)
+                                Text(kind == .run ? "Run/walk" : kind.rawValue).font(.headline.bold()).foregroundStyle(.primary)
+                                    .multilineTextAlignment(.center)
+                            }.frame(maxWidth: .infinity, minHeight: 90)
                                 .background(kind.tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 19))
                         }.buttonStyle(.plain)
                     }
@@ -110,7 +136,10 @@ struct Home: View {
                         Text("Custom intervals").font(.headline)
                         Spacer()
                         Image(systemName: "chevron.right")
-                    }.padding(18).background(Color.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 48)
+                    .background(Color.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
                 }.buttonStyle(.plain)
                 if !store.data.library.filter(\.favourite).isEmpty {
                     Text("Favourites").font(.title2.bold())
@@ -118,7 +147,10 @@ struct Home: View {
                         Button { store.open(w) } label: { WorkoutRow(workout: w) }.buttonStyle(.plain)
                     }
                 }
-            }.padding(18)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 0)
+            .padding(.bottom, 18)
         }.background(Color.canvas).toolbar(.hidden, for: .navigationBar)
         .onAppear {
             #if DEBUG
@@ -144,34 +176,37 @@ struct WorkoutRow: View {
 }
 
 
-struct TrialStatusCard: View {
+struct HomeAccessBadge: View {
     @EnvironmentObject private var store: Store
     var body: some View {
         Button { store.openUpgrade() } label: {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 8) {
-                    Label(store.isPro ? "Lifetime Pro" : store.trialRemaining == 0 ? "Trial complete" : "\(store.trialRemaining) of 10 free workouts left",
-                          systemImage: store.isPro ? "checkmark.seal.fill" : "flag.checkered")
-                        .font(.subheadline.bold()).foregroundStyle(Color.brand)
-                    Spacer(minLength: 4)
-                    if !store.isPro {
-                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color.brand)
-                    }
-                }
-                if !store.isPro {
-                    ProgressView(value: Double(TrialLedger.limit - store.trialRemaining), total: Double(TrialLedger.limit))
-                        .tint(.brand)
-                        .accessibilityHidden(true)
-                    Text(store.trialRemaining == 0 ? "Unlock unlimited workouts to start again." : "All features included. Then pay once for unlimited workouts.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 4) {
+                if !store.entitlementChecked {
+                    ProgressView().controlSize(.mini)
+                    Text("Checking")
+                } else if store.isPro {
+                    Image(systemName: "checkmark.seal.fill")
+                    Text("Pro")
                 } else {
-                    Text("Unlimited workouts · no subscription").font(.caption).foregroundStyle(.secondary)
+                    Text("GoPro")
+                    Image(systemName: "chevron.right").font(.caption2.bold())
                 }
-            }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.brand.opacity(0.075), in: RoundedRectangle(cornerRadius: 16))
-                .overlay { RoundedRectangle(cornerRadius: 16).stroke(Color.brand.opacity(0.18)) }
+            }
+            .font(.caption2.bold())
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .frame(minHeight: 24)
+            .foregroundStyle(store.isPro ? Color.green : Color.brand)
+            .background((store.isPro ? Color.green : Color.brand).opacity(0.10), in: Capsule())
+            .overlay(Capsule().strokeBorder((store.isPro ? Color.green : Color.brand).opacity(0.25)))
+            // Keep the capsule visually compact without shrinking its touch target.
+            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+            .contentShape(Rectangle())
         }.buttonStyle(.plain)
-        .accessibilityHint(store.isPro ? "Manage lifetime access" : "View the one-time upgrade")
+        .accessibilityLabel(!store.entitlementChecked ? "Checking lifetime access" :
+                            store.isPro ? "Pro, lifetime access purchased" : "GoPro, \(store.trialRemaining) of 10 free workouts left")
+        .accessibilityHint(store.isPro ? "Manage lifetime access" : "View the one-time upgrade and remaining free workouts")
+        .accessibilityIdentifier("home.accessBadge")
     }
 }
 
@@ -193,7 +228,7 @@ struct LifetimeUpgradeView: View {
                              : "\(store.trialRemaining) of 10 free workouts remaining.")
                             .font(.headline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         if !store.isPro {
-                            Text("Enjoy every feature during your first 10 completed workouts. Unlock unlimited workouts whenever you’re ready.")
+                            Text("All features included in your first 10 completed workouts. Then pay once for lifetime unlimited workouts.")
                                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         }
                     }.frame(maxWidth: .infinity)

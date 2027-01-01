@@ -140,8 +140,8 @@ struct TimerScreen: View {
                 }
                 if !basic {
                     HStack(spacing: 8) {
-                        IntervalBox(label: "Work", value: clockText(Double(s.workout.work)), tint: .coral, editable: idle && !locked) { numericField = .work }
-                        IntervalBox(label: "Rest", value: clockText(Double(s.workout.rest)), tint: .teal, editable: idle && !locked) { numericField = .rest }
+                        IntervalBox(label: s.workout.kind == .run ? "Run" : "Work", value: clockText(Double(s.workout.work)), tint: .coral, editable: idle && !locked) { numericField = .work }
+                        IntervalBox(label: s.workout.kind == .run ? "Walk" : "Rest", value: clockText(Double(s.workout.rest)), tint: .teal, editable: idle && !locked) { numericField = .rest }
                         IntervalBox(label: "Rounds", value: String(s.workout.rounds), tint: .brand, editable: idle && !locked) { numericField = .rounds }
                     }
                 }
@@ -181,7 +181,7 @@ struct TimerScreen: View {
                             adjustment(-15)
                             if idle {
                                 Button { numericField = .countdown } label: {
-                                    Label("Set time", systemImage: "pencil").font(.headline)
+                                    Text("Set time").font(.headline)
                                         .lineLimit(1).minimumScaleFactor(0.7)
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.brand, lineWidth: 1.4))
@@ -318,15 +318,7 @@ struct NumericTimerEditor: View {
                             numeric("Seconds", text: $seconds, entry: .seconds, limit: 3)
                         }
                         Text(clockText(Double(value))).font(.headline).foregroundStyle(.secondary).monospacedDigit()
-                        HStack(spacing: 8) {
-                            ForEach([15, 30, 45, 60], id: \.self) { n in
-                                preset("\(n)s") { set(n) }
-                            }
-                        }
-                        HStack(spacing: 8) {
-                            preset("−15s") { set(value - 15) }
-                            preset("+15s") { set(value + 15) }
-                        }
+                        TimeAdjustmentRows { delta in set(value + delta); focus = nil }
                     }
                     Action(title: field == .rounds ? "Set rounds" : "Set time", icon: "checkmark") {
                         apply(value); dismiss()
@@ -334,7 +326,7 @@ struct NumericTimerEditor: View {
                     .disabled(raw < range.lowerBound || raw > range.upperBound)
                 }.padding(20)
             }.background(Color.canvas)
-                .navigationTitle(field.label)
+                .navigationTitle(workout.kind == .run && field == .work ? "Run time" : workout.kind == .run && field == .rest ? "Walk time" : field.label)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -371,3 +363,32 @@ struct NumericTimerEditor: View {
     }
 }
 
+
+
+struct TimeAdjustmentRows: View {
+    let onAdjust: (Int) -> Void
+    private let steps = [15, 30, 45, 60]
+    init(onAdjust: @escaping (Int) -> Void) { self.onAdjust = onAdjust }
+    var body: some View {
+        VStack(spacing: 8) {
+            row(sign: 1)
+            row(sign: -1)
+        }
+    }
+    private func row(sign: Int) -> some View {
+        HStack(spacing: 8) {
+            ForEach(steps, id: \.self) { seconds in
+                Button {
+                    onAdjust(sign * seconds)
+                } label: {
+                    Text("\(sign > 0 ? "+" : "−")\(seconds)s")
+                        .font(.headline.bold()).lineLimit(1).minimumScaleFactor(0.65)
+                        .foregroundStyle(Color.brand)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.brand.opacity(0.4), lineWidth: 1.3))
+                }.buttonStyle(.plain)
+                .accessibilityLabel("\(sign > 0 ? "Add" : "Subtract") \(seconds) seconds")
+            }
+        }
+    }
+}

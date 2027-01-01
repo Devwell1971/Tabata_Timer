@@ -46,15 +46,16 @@ struct Builder: View {
                 if workout.kind == .emom {
                     Stepper("Work · \(workout.work)s", value: $workout.work, in: 1...60)
                         .onChange(of: workout.work) { _, n in workout.rest = 60 - n }
-                    LabeledContent("Rest each minute", value: "\(workout.rest)s")
+                        .intervalOption()
+                    LabeledContent("Rest each minute", value: "\(workout.rest)s").intervalOption()
                 } else {
                     SecondsRow(title: workout.kind == .run ? "Run" : "Work", value: $workout.work, minimum: 1)
                     SecondsRow(title: workout.kind == .run ? "Walk" : "Rest", value: $workout.rest)
-                    if workout.rest > 0 { Toggle("Rest after final round of each set", isOn: $workout.finalRest) }
+                    if workout.rest > 0 { Toggle("Rest after final round of each set", isOn: $workout.finalRest).intervalOption() }
                 }
-                Stepper("Rounds · \(workout.rounds)", value: $workout.rounds, in: 1...99)
-                Stepper("Sets · \(workout.sets)", value: $workout.sets, in: 1...20)
-                if workout.sets > 1 { SecondsRow(title: "Set break", value: $workout.recovery) }
+                Stepper("Rounds · \(workout.rounds)", value: $workout.rounds, in: 1...99).intervalOption()
+                Stepper("Sets · \(workout.sets)", value: $workout.sets, in: 1...20).intervalOption()
+                if workout.sets > 1 { SecondsRow(title: "Rest", subtitle: "Between sets", value: $workout.recovery) }
                 SecondsRow(title: "Cool down", value: $workout.cooldown)
             }
             Section("Exercises in rotation, separated by commas") {
@@ -89,19 +90,43 @@ struct Builder: View {
     }
 }
 
+// The same visible editable-field treatment is used in every workout and quick-time editor.
+private extension View {
+    func intervalOption() -> some View {
+        self
+            .foregroundStyle(Color.brand)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .frame(minHeight: 40)
+            .background(Color.brand.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(alignment: .leading) {
+                Capsule().fill(Color.brand.opacity(0.70)).frame(width: 3)
+                    .padding(.vertical, 5).allowsHitTesting(false)
+            }
+            .listRowInsets(EdgeInsets(top: 3, leading: 10, bottom: 3, trailing: 10))
+            .listRowSeparator(.hidden)
+    }
+}
+
 private struct SecondsRow: View {
     var title: String
+    var subtitle: String? = nil
     @Binding var value: Int
     var minimum = 0
     var body: some View {
-        HStack {
-            Text(title)
-            Spacer()
+        HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand)
+                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 4)
             TextField("Seconds", value: Binding(get: { value }, set: { value = min(3600, max(minimum, $0)) }), format: .number)
-                .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 65)
+                .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 48)
+                .foregroundStyle(Color.primary)
+                .accessibilityLabel(subtitle.map { "\(title), \($0), seconds" } ?? "\(title), seconds")
             Text("s").foregroundStyle(.secondary)
-            Stepper(title, value: $value, in: minimum...3600).labelsHidden()
-        }
+            Stepper(subtitle.map { "\(title), \($0)" } ?? title, value: $value, in: minimum...3600).labelsHidden()
+        }.intervalOption()
     }
 }
 
@@ -120,11 +145,14 @@ struct QuickTimesSection: View {
     @EnvironmentObject private var store: Store
     @State private var editor: QuickTimeRequest?
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 8) {
                 Text("My quick times").font(.title2.bold())
-                Spacer()
-                Button { editor = .new() } label: { Label("Add time", systemImage: "plus").font(.subheadline.bold()) }
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("home.quickTimesHeading")
+                    .layoutPriority(1)
+                Spacer(minLength: 0)
+                HomeAccessBadge()
             }
             if store.data.quickTimes.isEmpty {
                 Button { editor = .new() } label: {
@@ -141,12 +169,25 @@ struct QuickTimesSection: View {
                     }
                 }
             }
-            HStack {
-                Spacer()
+            HStack(spacing: 8) {
+                Button { editor = .new() } label: {
+                    Label("Time", systemImage: "plus")
+                        .font(.subheadline.bold())
+                        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.brand)
+                .accessibilityLabel("Add time")
+                .accessibilityIdentifier("home.addTime")
+                Spacer(minLength: 0)
                 NavigationLink { QuickTimesList() } label: {
                     Label("All saved times (\(store.data.quickTimes.count))", systemImage: "chevron.right")
                         .font(.subheadline.bold())
+                        .frame(minHeight: 44, alignment: .trailing)
+                        .contentShape(Rectangle())
                 }
+                .accessibilityIdentifier("home.allSavedTimes")
             }
         }
         .sheet(item: $editor) { request in
@@ -171,7 +212,7 @@ struct QuickTimeTile: View {
                     Text(workout.name).font(.caption.bold()).lineLimit(2).foregroundStyle(.primary)
                     Text(workout.quickDetail).font(.caption2).lineLimit(2).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
-                }.frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
+                }.frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
                     .padding(10)
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 15))
                     .overlay(RoundedRectangle(cornerRadius: 15).stroke(workout.kind.tint.opacity(0.38), lineWidth: 1.3))
@@ -240,7 +281,20 @@ struct QuickTimeEditor: View {
                 Picker("Timer type", selection: type) {
                     ForEach(Kind.allCases) { kind in Text(kind.rawValue).tag(kind) }
                 }
-                TextField("Name (optional)", text: $workout.name)
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 6) {
+                        Text("Timer name").font(.subheadline.bold())
+                        Text("Optional").font(.caption).foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 9) {
+                        Image(systemName: "pencil").foregroundStyle(Color.brand)
+                        TextField("Enter a name", text: $workout.name)
+                            .accessibilityLabel("Timer name, optional")
+                    }
+                    .padding(10)
+                    .background(Color.brand.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.brand.opacity(0.6), lineWidth: 1.3))
+                }.padding(.vertical, 4)
             }
             if workout.kind == .basic {
                 Section("Countdown") {
@@ -248,34 +302,28 @@ struct QuickTimeEditor: View {
                         LabeledContent("Set time", value: clockText(Double(workout.work)))
                             .font(.title2.bold()).foregroundStyle(Color.brand)
                     }.buttonStyle(.plain)
-                    HStack {
-                        ForEach([15, 30, 45, 60], id: \.self) { seconds in
-                            Button("\(seconds)s") { workout.setField(.countdown, value: seconds) }
-                                .buttonStyle(.borderless).font(.headline).frame(maxWidth: .infinity, minHeight: 42)
-                        }
+                    TimeAdjustmentRows { delta in
+                        workout.setField(.countdown, value: workout.work + delta)
                     }
-                    HStack {
-                        Button("−15s") { workout.setField(.countdown, value: workout.work - 15) }.buttonStyle(.borderless).frame(maxWidth: .infinity, minHeight: 44)
-                        Button("+15s") { workout.setField(.countdown, value: workout.work + 15) }.buttonStyle(.borderless).frame(maxWidth: .infinity, minHeight: 44)
-                    }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 10))
                 }
             } else if workout.kind == .stopwatch {
                 Section { Text("Counts up from zero. No duration is required.").foregroundStyle(.secondary) }
             } else {
                 Section("Intervals") {
                     HStack(spacing: 8) {
-                        IntervalBox(label: "Work", value: clockText(Double(workout.work)), tint: .coral) { field = .work }
-                        IntervalBox(label: "Rest", value: clockText(Double(workout.rest)), tint: .teal) { field = .rest }
+                        IntervalBox(label: workout.kind == .run ? "Run" : "Work", value: clockText(Double(workout.work)), tint: .coral) { field = .work }
+                        IntervalBox(label: workout.kind == .run ? "Walk" : "Rest", value: clockText(Double(workout.rest)), tint: .teal) { field = .rest }
                         IntervalBox(label: "Rounds", value: String(workout.rounds), tint: .brand) { field = .rounds }
                     }.listRowInsets(EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 10))
-                    Stepper("Sets · \(workout.sets)", value: $workout.sets, in: 1...20)
+                    Stepper("Sets · \(workout.sets)", value: $workout.sets, in: 1...20).intervalOption()
                     LabeledContent("Total duration", value: clockText(Double(workout.total))).font(.headline)
                 }
                 Section("Advanced settings") {
                     SecondsRow(title: "Warm up", value: $workout.warmup)
                     SecondsRow(title: "Cool down", value: $workout.cooldown)
-                    if workout.sets > 1 { SecondsRow(title: "Set break", value: $workout.recovery) }
-                    Toggle("Rest after final round", isOn: $workout.finalRest)
+                    if workout.sets > 1 { SecondsRow(title: "Rest", subtitle: "Between sets", value: $workout.recovery) }
+                    Toggle("Rest after final round", isOn: $workout.finalRest).intervalOption()
                     TextField("Exercises, separated by commas", text: $workout.exercises, axis: .vertical)
                 }
             }
@@ -353,14 +401,26 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("Your access") {
-                Label(store.isPro ? "Lifetime Pro active" : "\(store.trialRemaining) of 10 free workouts left",
-                      systemImage: store.isPro ? "checkmark.seal.fill" : "flag.checkered")
-                    .foregroundStyle(Color.brand)
-                if !store.isPro {
-                    Text("All features are available during your 10 free completed workouts. Then unlock unlimited access with a single payment.")
+                if !store.entitlementChecked {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text("Checking lifetime access…").foregroundStyle(.secondary)
+                    }
+                } else if store.isPro {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Label("Lifetime access purchased", systemImage: "checkmark.seal.fill")
+                            .font(.headline).foregroundStyle(Color.green)
+                        Text("Unlimited workouts · No subscription")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button("Manage lifetime access") { store.openUpgrade() }
+                } else {
+                    Label("\(store.trialRemaining) of 10 free workouts left", systemImage: "flag.checkered")
+                        .foregroundStyle(Color.brand)
+                    Text("All features included. Then pay once for lifetime unlimited workouts.")
                         .font(.caption).foregroundStyle(.secondary)
+                    Button("Unlock lifetime access") { store.openUpgrade() }
                 }
-                Button(store.isPro ? "Manage lifetime access" : "Unlock lifetime access") { store.openUpgrade() }
                 Button("Restore purchases") { store.openUpgrade(restore: true) }
             }
             Section("Appearance") {
@@ -404,10 +464,19 @@ struct SettingsView: View {
                 Link(destination: URL(string: "https://www.flexibeast.co.uk")!) {
                     Label("Visit FlexiBeast", systemImage: "arrow.up.right.square")
                 }
+                Text("FlexiBeast is our parent app, bringing workout logging, nutrition, body measurements and progress tracking together in one place. Train independently or work with your personal trainer to stay on track.")
+                    .font(.subheadline).foregroundStyle(.secondary)
             }
-            Section("Workout Timer Pro by Flexibeast") {
+            Section {
                 NavigationLink("What’s new") {
                     List {
+                        Section("1.03 · Cleaner timers and simpler access") {
+                            Text("The cleaner Home screen aligns compact GoPro and Pro access indicators with My quick times, with + Time and All saved times below the cards and direct Run/walk and Circuit shortcuts.")
+                            Text("Add or subtract 15, 30, 45 or 60 seconds; the named quick-time field is clearer.")
+                            Text("Interval controls share a consistent design, with Rest between sets clearly labelled.")
+                            Text("Settings confirms lifetime access and introduces the parent FlexiBeast app.")
+                            Text("The installed icon is labelled WT. The full app name remains available for discovery.")
+                        }
                         Section("1.02 · 10 free workouts and Lifetime Pro") {
                             Text("Try every feature for 10 completed workouts, then make one payment for unlimited workouts.")
                             Text("The trial counter is independent of workout history. Resets, discarded and unfinished timed sessions do not use a free workout.")
@@ -430,11 +499,11 @@ struct SettingsView: View {
                 }
                 NavigationLink("Privacy") {
                     ScrollView {
-                        Text("Workout Timer Pro by Flexibeast stores your settings, workouts and training history on this device. This version has no app account, tracking, advertising or analytics. Apple handles optional lifetime purchases through your Apple Account. A small on-device trial record, separate from your deletable history, may remain in Keychain after reinstalling. Your device backup settings may include local training data. Swipe left in Workouts or Stats to remove individual entries. Deleting the app removes its local training data.\n\nOptional notifications and Live Activities can show your workout name and timing on the Lock Screen. Turn these off in Settings if you prefer. You can also manage notification permissions in iPhone Settings.")
+                        Text("Workout Timer Pro by Flexibeast stores your settings, workouts and training history on this device. This version has no app account, tracking, advertising or analytics. Only the public timer landing-screen name and keywords are indexed locally for iPhone Search; workout history and personal data are not indexed. Apple handles optional lifetime purchases through your Apple Account. A small on-device trial record, separate from your deletable history, may remain in Keychain after reinstalling. Your device backup settings may include local training data. Swipe left in Workouts or Stats to remove individual entries. Deleting the app removes its local training data.\n\nOptional notifications and Live Activities can show your workout name and timing on the Lock Screen. Turn these off in Settings if you prefer. You can also manage notification permissions in iPhone Settings.")
                             .padding()
                     }.navigationTitle("Privacy")
                 }
-                Text("Version 1.02 · Build 4").foregroundStyle(.secondary)
+                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.03") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "6")").foregroundStyle(.secondary)
             }
         }.navigationTitle("Settings")
     }
