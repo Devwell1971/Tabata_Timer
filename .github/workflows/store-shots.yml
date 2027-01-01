@@ -9,31 +9,78 @@ permissions:
 jobs:
   capture:
     runs-on: macos-26-intel
-    timeout-minutes: 24
+    timeout-minutes: 28
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Capture iPad and iPhone with the installed iOS simulator
+      - name: Boot a dedicated iPad before building
         run: |
           set -euo pipefail
           xcodebuild -version
-          xcrun simctl list runtimes
-          work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
+          python3 - <<'PY'
+          import json, subprocess, os
+          d = json.loads(subprocess.check_output(["xcrun","simctl","list","-j"]))
+          runtimes = sorted((r for r in d['runtimes'] if r['isAvailable'] and 'SimRuntime.iOS-26-' in r['identifier']),key=lambda r:r['version'])
+          for r in runtimes:
+              models = [t for t in r.get('supportedDeviceTypes',[]) if 'iPad Pro 13-inch' in t['name'] and '16GB' not in t['name']]
+              if not models: continue
+              model=min(models,key=lambda t:t['name'])
+              u=subprocess.check_output(['xcrun','simctl','create','WTP iPad Review',model['identifier'],r['identifier']],text=True).strip()
+              print(model['name'],r['version'],u)
+              with open(os.environ['GITHUB_ENV'],'a') as f: print('DEVICE='+u,file=f)
+              subprocess.run(['xcrun','simctl','boot',u],check=True,timeout=240)
+              break
+          else: raise SystemExit('No compatible 13-inch iPad simulator')
+          PY
+      - name: Build isolated simulator copy and save the iPad Home screen
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          work="$RUNNER_TEMP/WTPScreens"
+          mkdir -p "$work" StoreKitShots/Results/iPad
           python3 StoreKitShots/prepare.py ios "$work/ios"
           xcrun swiftc StoreKitShots/Check.swift -o "$work/check"
           xcodebuild -quiet -project "$work/ios/WorkoutTimerPro.xcodeproj" -scheme WorkoutTimerPro -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$work/Build" ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO build
-          # No foldable device support on this image. Capture the two conventional devices only.
-          python3 - "$work/capture.py" <<'PY'
-          import sys, pathlib
-          source = pathlib.Path("StoreKitShots/capture.py").read_text()
-          assert source.count("for family,pattern in devices.items():") == 1
-          source = source.replace("for family,pattern in devices.items():", "for family in ('iPad', 'iPhone'):\n    pattern = devices[family]")
-          source = source.replace("<27:continue", "<26:continue")
-          pathlib.Path(sys.argv[1]).write_text(source)
+          app="$work/Build/Build/Products/Debug-iphonesimulator/WorkoutTimerPro.app"
+          echo 'Waiting for SpringBoard'
+          xcrun simctl bootstatus "$DEVICE" -b
+          echo 'Installing the simulator build'
+          python3 - "$DEVICE" "$app" <<'PY'
+          import subprocess,sys
+          subprocess.run(['xcrun','simctl','install',*sys.argv[1:]],timeout=510,check=True)
           PY
-          python3 -u "$work/capture.py" "$PWD/StoreKitShots/Results" "$work/Build/Build/Products/Debug-iphonesimulator/WorkoutTimerPro.app" "$work/check"
+          xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+          cat > "$work/screen" <<'SH'
+          #!/bin/bash
+          set -euo pipefail
+          work="$RUNNER_TEMP/WTPScreens"
+          echo "Opening $1"
+          SIMCTL_CHILD_WTP_FRAME="$1" xcrun simctl launch --terminate-running-process "$DEVICE" net.flyingmile.workouttimerpro -AppleLanguages '(en-GB)' -AppleLocale en_GB
+          sleep "$3"
+          for wait in 4 8 12; do
+            xcrun simctl io "$DEVICE" screenshot "$work/current.png"
+            if "$work/check" "$work/current.png" iPad; then
+              mv "$work/current.png" "StoreKitShots/Results/iPad/$1-$2.png"
+              echo "Saved $2"
+              exit 0
+            fi
+            sleep "$wait"
+          done
+          exit 1
+          SH
+          bash "$work/screen" 01 Home 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iPad-Home
+          path: StoreKitShots/Results/iPad/01-Home.png
+          retention-days: 5
+      - name: Capture remaining iPad screens
+        timeout-minutes: 7
+        run: |
+          for pair in '02 Tabata' '03 Quick-Times' '04 Basic-Timer' '05 Circuit' '06 Voice-Coach' '07 Stats'; do
+            bash "$RUNNER_TEMP/WTPScreens/screen" $pair 6 || echo "Check $pair"
+          done
       - uses: actions/upload-artifact@v4
         if: always() && !cancelled()
         with:
