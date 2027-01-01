@@ -283,3 +283,31 @@ struct ReviewProgress: Codable {
         return count == 5 || count == 25
     }
 }
+
+// A window can change shape during a workout. The choice of presentation is
+// independent of the timer, its session identifier and the trial ledger.
+enum TimerLayout: Equatable {
+    case clockOnly, stacked, columns, folded
+
+    static func choose(size: CGSize, compactHeight: Bool, phone: Bool,
+                       innerDisplay: Bool, activeDivision: Bool) -> TimerLayout {
+        if activeDivision { return .folded }
+        if phone && compactHeight && !innerDisplay && size.width > size.height {
+            return .clockOnly
+        }
+        let minimumWidth: CGFloat = innerDisplay ? 520 : 640
+        return size.width >= minimumWidth ? .columns : .stacked
+    }
+
+    static func dialSize(in size: CGSize, separate: Bool, basic: Bool) -> CGFloat {
+        let available = max(0, size.width - 32)
+        if separate {
+            return min(available, max(0, size.height - 32), 640)
+        }
+        // Make room for the main action on short phones. The entire column
+        // scrolls if large text or windowing needs additional vertical space.
+        let maxDiameter: CGFloat = size.width >= 500 ? 462 : (basic ? 368 : 306)
+        let fraction: CGFloat = basic ? 0.48 : 0.38
+        return min(available, max(178, size.height * fraction), maxDiameter)
+    }
+}

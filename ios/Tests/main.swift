@@ -131,3 +131,54 @@ precondition(milestones == [5, 25])
 var upgraded = ReviewProgress(previousFreeWorkouts: 4)
 precondition(upgraded.record(stopwatch, at: at(2)))
 print("Workout review milestones, persistence and upgrade checks passed")
+
+// Width and height are the available points after system insets, not model IDs.
+func layout(_ width: CGFloat, _ height: CGFloat, phone: Bool = true,
+            short: Bool = false, inner: Bool = false, fold: Bool = false) -> TimerLayout {
+    TimerLayout.choose(size: CGSize(width: width, height: height), compactHeight: short,
+                       phone: phone, innerDisplay: inner, activeDivision: fold)
+}
+for width: CGFloat in [320, 360, 375, 390, 402, 430, 440] {
+    precondition(layout(width, 568) == .stacked)
+    precondition(layout(700, width, short: true) == .clockOnly)
+}
+precondition(layout(558, 780, inner: true) == .columns)
+precondition(layout(780, 558, inner: true) == .columns)
+precondition(layout(558, 780, inner: true, fold: true) == .folded)
+precondition(layout(780, 558, short: true, inner: true, fold: true) == .folded)
+precondition(layout(370, 565, inner: true) == .stacked)
+precondition(layout(744, 1040, phone: false) == .columns)
+precondition(layout(1194, 792, phone: false) == .columns)
+precondition(layout(460, 320, phone: false, short: true) == .stacked)
+precondition(layout(700, 320, phone: false, short: true) == .columns)
+for width in stride(from: 240, through: 1400, by: 20) {
+    for height in stride(from: 220, through: 1250, by: 30) {
+        let box = CGSize(width: width, height: height)
+        for separate in [false, true] {
+            for isBasic in [false, true] {
+                let d = TimerLayout.dialSize(in: box, separate: separate, basic: isBasic)
+                precondition(d > 0 && d <= box.width - 32)
+                if separate { precondition(d <= box.height - 32) }
+            }
+        }
+    }
+}
+
+var moving = Session(.preset(.tabata))
+let sameID = moving.id
+moving.resume(start)
+let deadline = moving.boundary(240)
+var oneTrial = TrialLedger()
+for second in 0..<240 {
+    let mode = second % 4
+    let selected = layout(mode == 0 ? 390 : 755, mode == 0 ? 770 : 540,
+                          short: mode == 3, inner: mode == 1 || mode == 2, fold: mode == 2)
+    precondition(selected == [TimerLayout.stacked, .columns, .folded, .clockOnly][mode])
+    let date = at(Double(second))
+    precondition(moving.id == sameID && moving.boundary(240) == deadline)
+    precondition(moving.elapsed(date) == Double(second))
+    precondition(!oneTrial.record(moving, at: date, purchased: false))
+}
+precondition(oneTrial.record(moving, at: at(240), purchased: false))
+precondition(!oneTrial.record(moving, at: at(241), purchased: false) && oneTrial.remaining == 9)
+print("Window layout policy, dial bounds, session deadline and trial checks passed")

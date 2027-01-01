@@ -17,7 +17,7 @@ home = section(main, "struct Home: View", "struct WorkoutRow: View")
 quick = section(library, "struct QuickTimesSection: View", "struct QuickTimeTile: View")
 badge = section(main, "struct HomeAccessBadge: View", "struct LifetimeUpgradeView: View")
 settings = section(library, "struct SettingsView: View", "\n// END-OF-FILE")
-assert "QuickTimesSection()" in home and "HomeAccessBadge()" not in home
+assert "QuickTimesSection(editor: $editor, width: content)" in home and "HomeAccessBadge()" not in home
 assert ".padding(.top, 0)" in home and ".toolbar(.hidden, for: .navigationBar)" in home
 assert "Quick start" not in home and "Workout Timer Pro" not in home
 assert "[Kind.basic, .tabata, .hiit, .emom, .run, .circuit]" in home
@@ -26,7 +26,7 @@ assert quick.index('Text("My quick times")') < quick.index("HomeAccessBadge()") 
 assert quick.index("QuickTimeTile(workout: workout") < quick.index('Label("Time", systemImage: "plus")') < quick.index('Label("All saved times (')
 assert 'Button { editor = .new() }' in quick
 assert 'NavigationLink { QuickTimesList() }' in quick
-assert 'QuickTimeEditor(request: request)' in quick and 'store.open(workout)' in quick
+assert 'QuickTimeEditor(request: request)' in home and 'store.open(workout)' in quick
 assert 'store.isPro' in badge and 'store.entitlementChecked' in badge
 assert 'Text("GoPro")' in badge and 'Text("Pro")' in badge
 assert '.frame(minHeight: 24)' in badge and '.frame(minWidth: 44, minHeight: 44' in badge
@@ -67,8 +67,8 @@ assert info["CFBundleSpokenName"] == "Workout Timer Pro"
 assert info["CFBundleShortVersionString"] == "$(MARKETING_VERSION)"
 assert info["CFBundleVersion"] == "$(CURRENT_PROJECT_VERSION)"
 assert '"Workout timer", "Timer", "WT"' in main and "CSSearchableIndex.default().indexSearchableItems" in main
-assert re.findall(r"MARKETING_VERSION\s*=\s*([^;]+);", project) == ["1.03"] * 4
-assert re.findall(r"CURRENT_PROJECT_VERSION\s*=\s*([^;]+);", project) == ["8"] * 4
+assert re.findall(r"MARKETING_VERSION\s*=\s*([^;]+);", project) == ["1.04"] * 4
+assert re.findall(r"CURRENT_PROJECT_VERSION\s*=\s*([^;]+);", project) == ["9"] * 4
 assert sorted(re.findall(r"PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^;]+);", project)) == sorted(["net.flyingmile.workouttimerpro"] * 2 + ["net.flyingmile.workouttimerpro.live"] * 2)
 
 assert "id6854870540?action=write-review" in settings and "Rate This App" in settings
@@ -78,6 +78,26 @@ assert main.count('requestReview()') == 1 and 'guard !Task.isCancelled, canReque
 assert 'reviewProgress = try c.decodeIfPresent' in store
 assert 'reviewProgress?.record(session, at: now)' in section(store, "func finish(", "func tick(")
 assert 'count == 5 || count == 25' in engine
+assert settings.index('Section("1.04 ·') < settings.index('Section("1.03 ·')
+assert '?? "1.04"' in settings and '?? "9"' in settings
+assert re.findall(r'TARGETED_DEVICE_FAMILY\s*=\s*([^;]+);', project) == ['"1,2"'] * 4
+assert re.findall(r'IPHONEOS_DEPLOYMENT_TARGET\s*=\s*([^;]+);', project) == ['17.0'] * 2
+assert not info.get("UIRequiresFullScreen", False)
+orientations = {"UIInterfaceOrientation" + x for x in ("Portrait","LandscapeLeft","LandscapeRight")}
+assert set(info["UISupportedInterfaceOrientations"]) == orientations
+assert set(info["UISupportedInterfaceOrientations~ipad"]) == orientations | {"UIInterfaceOrientationPortraitUpsideDown"}
+assert "reservedRegions(kind: .division)" in main and "options: .includeInactive" in main
+assert "TimerLayout.choose(" in timer and "layout == .clockOnly ? .hidden" in timer
+assert timer.count(".onReceive(ticker)") == 1 and timer.count("store.tick()") == 1
+assert "geometry.size.width > geometry.size.height" not in timer
+assert "if activeDivision { return .folded }" in engine
+for source in (timer, main):
+    assert "#available(iOS 27.1, *)" in source and "ArrangementView {" in source
+    assert ".arrangementViewStyle(.split)" in source and "UIScreen.main" not in source
+arrangement = section(timer, "ArrangementView {", ".arrangementViewStyle(.split)")
+assert arrangement.index("clockPane(s)") < arrangement.index("secondary:") < arrangement.index("controlPane(s)")
+assert 'store.reset(' not in section(timer, 'private func presentation(', 'private func setup(')
+assert "iPhone or iPad" in main and "Custom intervals" in main
 for file in ios.rglob("*"):
     if file.suffix in {".plist", ".xcprivacy"}:
         plistlib.loads(file.read_bytes())
@@ -89,5 +109,5 @@ for file in ios.rglob("*"):
             for asset in metadata.get("images", []):
                 if "filename" in asset:
                     assert (file.parent / asset["filename"]).is_file(), asset["filename"]
-print("PASS: 1.03 build 8 source layout, actions, entitlement wiring, timer controls, native search metadata and project/asset configuration.")
+print("PASS: 1.04 build 9 universal source layout, actions, entitlement wiring, timer controls, native search metadata and project/asset configuration.")
 print("Not a compiled iOS build or device test.")

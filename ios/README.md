@@ -1,16 +1,33 @@
 # Workout Timer Pro by Flexibeast
 
-Version 1.03 (build 8), prepared for review (not deployed). Native SwiftUI iPhone project, iOS 17 or later. The app and its Live Activity use Apple frameworks. There are no package downloads, API keys, logins or server services. The website in the repository root can be developed separately.
+Version 1.04 (build 9) for TestFlight preparation. Universal SwiftUI app for iPhone and iPad running iOS or iPadOS 17 and later. The app and its Live Activity use Apple frameworks. There are no package downloads, API keys, logins or server services. The native app and website are separate releases.
+
+## Version 1.04 device support
+
+Use Xcode 27.1 or later for the TestFlight archive. The iOS 27.1 SDK exposes the Duo region and arrangement APIs. An older toolchain can exercise fallback views but cannot verify the fold. The app still runs on iOS 17 and later.
+
+- On a phone, rotate sideways for the large clock and upright for the controls. Home, saved times and timer controls adjust to available space.
+- On an open Duo, the dial sits beside the controls in a wide enough window. The system arranges the dial above the controls when the fold is horizontal, or beside them for a vertical fold. A narrow split uses the single scrolling column.
+- On iPad, enlarge the window for a larger dial and control panel. A narrow window stacks the timer and controls. One workout remains active as the window resizes. Multiple simultaneous workouts and cross-device sync are outside this update.
+- The Live Activity and app share version 1.04, build 9 and both device families. Settings includes the current release notes. The same StoreKit product, app IDs, local storage, ten-workout allowance and review milestones are retained.
+
+## TestFlight checks
+
+1. Select Xcode 27.1 or later. From this ios directory run “bash Tests/preflight.sh” on a Mac. This checks the SDK and source, runs engine and layout tests, builds for Simulator and checks both generated property lists. It does not upload anything.
+2. In Device Hub, use a small iPhone and a Max. Start a Tabata session, rotate, then return. Check the same phase and elapsed time. Verify the controls lock, stopwatch laps, voice and one Stats entry per finished workout. Try larger text, light and dark appearance.
+3. On iPhone Duo, start on the closed display, open fully, fold horizontally, rotate the fold vertically, close and reopen. Repeat while paused and editing a quick time. Check the dial, controls, edit state and lock. Check for missed or duplicate alerts at a transition.
+4. On iPad mini and a large iPad, test all orientations and resize alongside another app during work and rest. Verify no actions disappear in a short window. Check behaviour in the background and on return. Use a physical device to verify the Live Activity, audio and purchase restoration.
+5. To upload internally, select the same development team for both targets. Select WorkoutTimerPro, Any iOS Device (arm64), then Product → Archive. Verify 1.04 (9) in Organizer. Choose Distribute App → TestFlight Internal Only and upload. After Apple processing, check the internal group and any compliance prompts. This upload option is for internal testing only. Use App Store Connect distribution instead if this particular binary also needs external testing or eventual App Store review.
 
 ## Open on a Mac
 
 1. Unzip the prepared source package and open `ios/WorkoutTimerPro.xcodeproj`. Keep your existing project and signing settings backed up.
-2. Choose the WorkoutTimerPro scheme and an iPhone simulator, then press ⌘R. Allow Xcode to install the iOS simulator runtime if needed.
+2. Choose the WorkoutTimerPro scheme and an iPhone or iPad simulator, then press ⌘R. Allow Xcode to install the iOS simulator runtime if needed.
 3. For a physical phone, add your Apple Account in Xcode Settings. In Signing & Capabilities select the same Team and automatic signing for both WorkoutTimerPro and WorkoutLive. The existing identifiers are `net.flyingmile.workouttimerpro` and `net.flyingmile.workouttimerpro.live`. Keep both unchanged for the existing App Store app and its lifetime purchase.
 4. Connect the iPhone, trust the Mac, select the phone as the destination and follow Xcode's Developer Mode prompts. Press ⌘R.
 5. In the app's Settings, enable Lock Screen alerts and grant permission. Live Activities must also be allowed on the device.
 
-The installed iPhone label is WT; retain the existing App Store listing name and storefront keywords. Core Spotlight indexes only the public app landing page under the full name, with timer-related keywords. The device’s Search settings and ranking may affect results. Open the app once and test “Workout timer” and “Timer” on a physical iPhone, and verify App Store discovery separately. No store metadata or signing identity is changed by this source package.
+The installed app label is WT; retain the existing App Store listing name and storefront keywords. Core Spotlight indexes only the public app landing page under the full name, with timer-related keywords. The device’s Search settings and ranking may affect results. Open the app once and test “Workout timer” and “Timer” on a physical iPhone, and verify App Store discovery separately. No store metadata or signing identity is changed by this source package.
 
 ## Version 1.03 — design review changes
 
@@ -39,7 +56,7 @@ The installed iPhone label is WT; retain the existing App Store listing name and
 4. Xcode local testing: use File → New → File → StoreKit Configuration File, create a non-consumable product using the exact product ID above, with the UK price £4.99. In Edit Scheme → Run → Options select that configuration only for local testing. TestFlight uses Apple's sandbox rather than the local configuration.
 5. Test fresh installation (10 remaining); reset/discard/partial save (unchanged); 1st completion (9 left); tenth completion (0 left); next start (blocked); cancel/pending purchase (still blocked); verify purchase (unlimited); restore on a fresh device with the same sandbox Apple Account; revoke/refund a sandbox purchase and verify access is refreshed. Also check history deletion, paused or background completion, offline trial continuation, stopwatch finish and persistence after relaunch. To repeat a fresh trial in development, use a new/erased simulator.
 
-This package is a prepared native iOS source revision only; it has not been pushed, built, archived, uploaded or deployed. Do not release until signing, product configuration and iPhone sandbox tests are complete.
+This package contains source code. It does not include an Apple-signed archive. Do not release until signing, product configuration and iPhone sandbox tests are complete.
 
 ## Version 1.01 review
 

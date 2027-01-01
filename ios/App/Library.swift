@@ -109,23 +109,27 @@ private extension View {
 }
 
 private struct SecondsRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     var title: String
     var subtitle: String? = nil
     @Binding var value: Int
     var minimum = 0
     var body: some View {
-        HStack(spacing: 6) {
+        let layout = typeSize > .xLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+        return layout {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand)
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
             }
-            Spacer(minLength: 4)
-            TextField("Seconds", value: Binding(get: { value }, set: { value = min(3600, max(minimum, $0)) }), format: .number)
-                .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 48)
-                .foregroundStyle(Color.primary)
-                .accessibilityLabel(subtitle.map { "\(title), \($0), seconds" } ?? "\(title), seconds")
-            Text("s").foregroundStyle(.secondary)
-            Stepper(subtitle.map { "\(title), \($0)" } ?? title, value: $value, in: minimum...3600).labelsHidden()
+            HStack(spacing: 5) {
+                Spacer(minLength: 4)
+                TextField("Seconds", value: Binding(get: { value }, set: { value = min(3600, max(minimum, $0)) }), format: .number)
+                    .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: typeSize > .xLarge ? 90 : 52)
+                    .foregroundStyle(Color.primary)
+                    .accessibilityLabel(subtitle.map { "\(title), \($0), seconds" } ?? "\(title), seconds")
+                Text("s").foregroundStyle(.secondary)
+                Stepper(subtitle.map { "\(title), \($0)" } ?? title, value: $value, in: minimum...3600).labelsHidden()
+            }
         }.intervalOption()
     }
 }
@@ -143,15 +147,21 @@ struct QuickTimeRequest: Identifiable {
 
 struct QuickTimesSection: View {
     @EnvironmentObject private var store: Store
-    @State private var editor: QuickTimeRequest?
+    @Binding var editor: QuickTimeRequest?
+    let width: CGFloat
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .center, spacing: 8) {
+        let large = typeSize.isAccessibilitySize || width < 260
+        let count = large ? 1 : (width < 308 || typeSize > .xLarge ? 2 : 3)
+        let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        return VStack(alignment: .leading, spacing: 4) {
+            row {
                 Text("My quick times").font(.title2.bold())
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("home.quickTimesHeading")
                     .layoutPriority(1)
-                Spacer(minLength: 0)
+                if !large { Spacer(minLength: 0) }
                 HomeAccessBadge()
             }
             if store.data.quickTimes.isEmpty {
@@ -161,7 +171,7 @@ struct QuickTimesSection: View {
                         .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.brand.opacity(0.45), lineWidth: 1.4))
                 }.buttonStyle(.plain)
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 8), count: 3), spacing: 8) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 8), count: count), spacing: 8) {
                     ForEach(store.data.quickTimes.prefix(3)) { workout in
                         QuickTimeTile(workout: workout, edit: {
                             editor = QuickTimeRequest(workout: workout, existing: true)
@@ -169,7 +179,7 @@ struct QuickTimesSection: View {
                     }
                 }
             }
-            HStack(spacing: 8) {
+            row {
                 Button { editor = .new() } label: {
                     Label("Time", systemImage: "plus")
                         .font(.subheadline.bold())
@@ -180,7 +190,7 @@ struct QuickTimesSection: View {
                 .foregroundStyle(Color.brand)
                 .accessibilityLabel("Add time")
                 .accessibilityIdentifier("home.addTime")
-                Spacer(minLength: 0)
+                if !large { Spacer(minLength: 0) }
                 NavigationLink { QuickTimesList() } label: {
                     Label("All saved times (\(store.data.quickTimes.count))", systemImage: "chevron.right")
                         .font(.subheadline.bold())
@@ -189,9 +199,6 @@ struct QuickTimesSection: View {
                 }
                 .accessibilityIdentifier("home.allSavedTimes")
             }
-        }
-        .sheet(item: $editor) { request in
-            NavigationStack { QuickTimeEditor(request: request) }
         }
     }
 }
@@ -206,7 +213,7 @@ struct QuickTimeTile: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(workout.kind == .basic ? "Basic" : workout.kind.rawValue)
                         .font(.caption.bold()).foregroundStyle(workout.kind.tint).lineLimit(1).minimumScaleFactor(0.7)
-                        .padding(.trailing, 18)
+                        .padding(.trailing, 26)
                     Text(clockText(Double(workout.total))).font(.system(size: 26, weight: .black, design: .rounded))
                         .foregroundStyle(workout.kind.tint).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
                     Text(workout.name).font(.caption.bold()).lineLimit(2).foregroundStyle(.primary)
@@ -220,7 +227,7 @@ struct QuickTimeTile: View {
             }.buttonStyle(.plain).accessibilityLabel("Load \(workout.name), \(workout.kind.rawValue)")
             Button(action: edit) {
                 Image(systemName: "pencil").font(.caption.bold()).foregroundStyle(Color.brand)
-                    .frame(width: 38, height: 38).contentShape(Rectangle())
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Edit \(workout.name)")
         }
     }
@@ -253,6 +260,7 @@ struct QuickTimesList: View {
 }
 
 struct QuickTimeEditor: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var store: Store
     @Environment(\.dismiss) private var dismiss
     @State private var workout: Workout
@@ -311,7 +319,8 @@ struct QuickTimeEditor: View {
                 Section { Text("Counts up from zero. No duration is required.").foregroundStyle(.secondary) }
             } else {
                 Section("Intervals") {
-                    HStack(spacing: 8) {
+                    let fields = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+                    fields {
                         IntervalBox(label: workout.kind == .run ? "Run" : "Work", value: clockText(Double(workout.work)), tint: .coral) { field = .work }
                         IntervalBox(label: workout.kind == .run ? "Walk" : "Rest", value: clockText(Double(workout.rest)), tint: .teal) { field = .rest }
                         IntervalBox(label: "Rounds", value: String(workout.rounds), tint: .brand) { field = .rounds }
@@ -350,6 +359,7 @@ struct QuickTimeEditor: View {
 }
 
 struct Stats: View {
+    @Environment(\.horizontalSizeClass) private var widthClass
     @EnvironmentObject private var store: Store
     private struct Day: Identifiable { var id: Date; var minutes: Double }
     private var days: [Day] {
@@ -369,7 +379,7 @@ struct Stats: View {
                         .cornerRadius(5).foregroundStyle(Color.brand.gradient)
                 }.chartXAxis {
                     AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.narrow)) }
-                }.frame(height: 160)
+                }.frame(height: widthClass == .regular ? 270 : 160)
             }
             Section("History") {
                 if store.data.history.isEmpty {
@@ -453,7 +463,7 @@ struct SettingsView: View {
                     Task {
                         let allowed = await store.cues.requestAlerts()
                         store.data.options.alerts = allowed
-                        if !allowed { store.message = "Allow notifications in iPhone Settings to receive Lock Screen alerts." }
+                        if !allowed { store.message = "Allow notifications in your device settings to receive Lock Screen alerts." }
                         store.sync()
                     }
                 }))
@@ -475,6 +485,11 @@ struct SettingsView: View {
             Section {
                 NavigationLink("What’s new") {
                     List {
+                        Section("1.04 · More room for your workout") {
+                            Text("On iPad, use a larger timer alongside your controls. Resize the window to train beside another app.")
+                            Text("Open iPhone Duo to see the clock and controls side by side. Partly fold it like a laptop to keep the clock above the controls.")
+                            Text("On iPhone, turn the screen sideways for a clear clock and back for controls. Your workout continues through layout changes.")
+                        }
                         Section("1.03 · Cleaner timers and simpler access") {
                             Text("The cleaner Home screen aligns compact GoPro and Pro access indicators with My quick times, with + Time and All saved times below the cards and direct Run/walk and Circuit shortcuts.")
                             Text("Only GoPro opens the upgrade screen; the green Pro indicator simply confirms your lifetime access.")
@@ -506,11 +521,11 @@ struct SettingsView: View {
                 }
                 NavigationLink("Privacy") {
                     ScrollView {
-                        Text("Workout Timer Pro by Flexibeast stores your settings, workouts and training history on this device. This version has no app account, tracking, advertising or analytics. Only the public timer landing-screen name and keywords are indexed locally for iPhone Search; workout history and personal data are not indexed. Apple handles optional lifetime purchases through your Apple Account. A small on-device trial record, separate from your deletable history, may remain in Keychain after reinstalling. Your device backup settings may include local training data. Swipe left in Workouts or Stats to remove individual entries. Deleting the app removes its local training data.\n\nOptional notifications and Live Activities can show your workout name and timing on the Lock Screen. Turn these off in Settings if you prefer. You can also manage notification permissions in iPhone Settings.")
+                        Text("Workout Timer Pro by Flexibeast stores your settings, workouts and training history on this device. This version has no app account, tracking, advertising or analytics. Only the public timer landing-screen name and keywords are indexed locally for Spotlight Search; workout history and personal data are not indexed. Apple handles optional lifetime purchases through your Apple Account. A small on-device trial record, separate from your deletable history, may remain in Keychain after reinstalling. Your device backup settings may include local training data. Swipe left in Workouts or Stats to remove individual entries. Deleting the app removes its local training data.\n\nOptional notifications and Live Activities can show your workout name and timing on the Lock Screen. Turn these off in Settings if you prefer. You can also manage notification permissions in your device settings.")
                             .padding()
                     }.navigationTitle("Privacy")
                 }
-                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.03") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "8")").foregroundStyle(.secondary)
+                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.04") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "9")").foregroundStyle(.secondary)
             }
         }.navigationTitle("Settings")
     }

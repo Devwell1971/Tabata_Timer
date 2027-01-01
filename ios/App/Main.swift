@@ -26,15 +26,35 @@ extension Kind {
     }
 }
 
+struct WindowRegions {
+    let folded: Bool
+    let innerDisplay: Bool
+
+    init(_ proxy: GeometryProxy) {
+        #if compiler(>=6.4) && !WTP_SDK_27_0
+        if #available(iOS 27.1, *) {
+            // Only active divisions reserve space. A flat inner display
+            // also reports an inactive division; a narrow split may not.
+            folded = !proxy.reservedRegions(kind: .division).isEmpty
+            innerDisplay = !proxy.reservedRegions(kind: .division, options: .includeInactive).isEmpty
+            return
+        }
+        #endif
+        folded = false
+        innerDisplay = false
+    }
+}
+
 struct Action: View {
+    @Environment(\.horizontalSizeClass) private var widthClass
     let title: String, icon: String
     var colour: Color = .violet
     var filled = true
     let perform: () -> Void
     var body: some View {
         Button(action: perform) {
-            Label(title, systemImage: icon).font(.headline.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity, minHeight: 54)
+            Label(title, systemImage: icon).font(widthClass == .regular ? .title3.bold() : .headline.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, minHeight: widthClass == .regular ? 68 : 54)
                 .foregroundStyle(filled ? Color.white : Color.primary)
                 .background { if filled { RoundedRectangle(cornerRadius: 16).fill(colour.gradient) } }
                 .overlay { if !filled { RoundedRectangle(cornerRadius: 16).stroke(colour, lineWidth: 1.6) } }
@@ -66,8 +86,8 @@ private enum TimerSearch {
         let attributes = CSSearchableItemAttributeSet(contentType: .content)
         attributes.title = "Workout Timer Pro by FlexiBeast"
         attributes.displayName = "Workout Timer Pro"
-        attributes.contentDescription = "Open your workout timer: countdown, stopwatch, Tabata, HIIT, EMOM, run/walk and circuit."
-        attributes.keywords = ["Workout timer", "Timer", "WT", "Tabata", "HIIT", "EMOM", "Circuit", "Run/walk", "Interval timer", "Stopwatch", "Gym rest timer", "Running intervals", "Countdown"]
+        attributes.contentDescription = "Start a countdown, stopwatch, Tabata, HIIT, EMOM, run/walk or circuit workout on iPhone or iPad."
+        attributes.keywords = ["Workout timer", "Timer", "WT", "Tabata", "HIIT", "EMOM", "Circuit", "Run/walk", "Interval timer", "Stopwatch", "Gym rest timer", "Running intervals", "Countdown", "Custom intervals", "Fitness timer"]
         let item = CSSearchableItem(uniqueIdentifier: identifier,
                                     domainIdentifier: "net.flyingmile.workouttimerpro",
                                     attributeSet: attributes)
@@ -124,52 +144,95 @@ struct Root: View {
 
 struct Home: View {
     @EnvironmentObject private var store: Store
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var editor: QuickTimeRequest?
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                QuickTimesSection()
-                LazyVGrid(columns: [GridItem(.flexible()),GridItem(.flexible())], spacing: 12) {
-                    ForEach([Kind.basic, .tabata, .hiit, .emom, .run, .circuit]) { kind in
-                        Button {
-                            store.open(.preset(kind))
-                        } label: {
-                            VStack(spacing: 7) {
-                                Image(systemName: kind.symbol).font(.system(size: 32, weight: .semibold)).foregroundStyle(kind.tint)
-                                Text(kind == .run ? "Run/walk" : kind.rawValue).font(.headline.bold()).foregroundStyle(.primary)
-                                    .multilineTextAlignment(.center)
-                            }.frame(maxWidth: .infinity, minHeight: 90)
-                                .background(kind.tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 19))
-                        }.buttonStyle(.plain)
+        GeometryReader { proxy in
+            #if compiler(>=6.4) && !WTP_SDK_27_0
+            if #available(iOS 27.1, *), WindowRegions(proxy).folded {
+                ArrangementView {
+                    GeometryReader { pane in
+                        panel(width: pane.size.width, showTimes: true, showWorkouts: false)
                     }
-                }
-                NavigationLink {
-                    Builder(workout: .preset(.custom))
-                } label: {
-                    HStack {
-                        Image(systemName: Kind.custom.symbol).foregroundStyle(Color.brand)
-                        Text("Custom intervals").font(.headline)
-                        Spacer()
-                        Image(systemName: "chevron.right")
+                } secondary: {
+                    GeometryReader { pane in
+                        panel(width: pane.size.width, showTimes: false, showWorkouts: true)
                     }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 48)
-                    .background(Color.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
-                }.buttonStyle(.plain)
-                if !store.data.library.filter(\.favourite).isEmpty {
-                    Text("Favourites").font(.title2.bold())
-                    ForEach(store.data.library.filter(\.favourite)) { w in
-                        Button { store.open(w) } label: { WorkoutRow(workout: w) }.buttonStyle(.plain)
-                    }
-                }
+                }.arrangementViewStyle(.split)
+            } else {
+                panel(width: proxy.size.width, showTimes: true, showWorkouts: true)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 0)
-            .padding(.bottom, 18)
-        }.background(Color.canvas).toolbar(.hidden, for: .navigationBar)
+            #else
+            panel(width: proxy.size.width, showTimes: true, showWorkouts: true)
+            #endif
+        }
+        .background(Color.canvas)
+        .toolbar(.hidden, for: .navigationBar)
+        .sheet(item: $editor) { request in
+            NavigationStack { QuickTimeEditor(request: request) }
+        }
         .onAppear {
             #if DEBUG
             print("[WorkoutTimer] Home appeared")
             #endif
+        }
+    }
+
+    private func panel(width: CGFloat, showTimes: Bool, showWorkouts: Bool) -> some View {
+        let inset: CGFloat = width < 370 ? 10 : 18
+        let content = max(0, min(width, 960) - 2 * inset)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if showTimes {
+                    QuickTimesSection(editor: $editor, width: content)
+                }
+                if showWorkouts { workouts(width: content) }
+            }
+            .padding(.horizontal, inset)
+            .padding(.top, 0)
+            .padding(.bottom, 18)
+            .frame(maxWidth: 960)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func workouts(width: CGFloat) -> some View {
+        let columns = typeSize.isAccessibilitySize || width < 260 ? 1 : (width >= 570 ? 3 : 2)
+        return VStack(alignment: .leading, spacing: 12) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
+                ForEach([Kind.basic, .tabata, .hiit, .emom, .run, .circuit]) { kind in
+                    Button {
+                        store.open(.preset(kind))
+                    } label: {
+                        VStack(spacing: 7) {
+                            Image(systemName: kind.symbol).font(.system(size: width >= 600 ? 40 : 32, weight: .semibold)).foregroundStyle(kind.tint)
+                            Text(kind == .run ? "Run/walk" : kind.rawValue).font(.headline.bold()).foregroundStyle(.primary)
+                                .multilineTextAlignment(.center)
+                        }.frame(maxWidth: .infinity, minHeight: width >= 600 ? 122 : 90)
+                            .background(kind.tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 19))
+                    }.buttonStyle(.plain)
+                }
+            }
+            NavigationLink {
+                Builder(workout: .preset(.custom))
+            } label: {
+                HStack {
+                    Image(systemName: Kind.custom.symbol).foregroundStyle(Color.brand)
+                    Text("Custom intervals").font(.headline)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 48)
+                .background(Color.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+            }.buttonStyle(.plain)
+            if !store.data.library.filter(\.favourite).isEmpty {
+                Text("Favourites").font(.title2.bold())
+                ForEach(store.data.library.filter(\.favourite)) { w in
+                    Button { store.open(w) } label: { WorkoutRow(workout: w) }.buttonStyle(.plain)
+                }
+            }
         }
     }
 }

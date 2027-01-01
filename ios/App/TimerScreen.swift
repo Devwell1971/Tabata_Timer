@@ -3,6 +3,8 @@ import Combine
 
 struct TimerScreen: View {
     @EnvironmentObject private var store: Store
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let ticker = Timer.publish(every: 0.10, on: .main, in: .common).autoconnect()
     @State private var discard = false
     @State private var editing = false
@@ -13,16 +15,20 @@ struct TimerScreen: View {
     var body: some View {
         NavigationStack {
             GeometryReader { geometry in
-                let wide = geometry.size.width > geometry.size.height
+                let regions = WindowRegions(geometry)
+                let layout = TimerLayout.choose(
+                    size: geometry.size, compactHeight: verticalSizeClass == .compact,
+                    phone: UIDevice.current.userInterfaceIdiom == .phone,
+                    innerDisplay: regions.innerDisplay, activeDivision: regions.folded
+                )
                 Group {
                     if let session = store.data.session {
-                        if wide { landscape(session) }
-                        else { timer(session) }
+                        presentation(session, layout: layout, size: geometry.size)
                     } else { Color.canvas }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.canvas)
-                .toolbar(wide ? .hidden : .visible, for: .navigationBar)
+                .toolbar(layout == .clockOnly ? .hidden : .visible, for: .navigationBar)
             }
             .background(Color.canvas)
             .navigationTitle(store.data.session?.workout.name ?? "Timer")
@@ -92,154 +98,268 @@ struct TimerScreen: View {
         return GeometryReader { proxy in
             VStack(spacing: 8) {
                 Text(status.uppercased()).font(.system(size: min(42, proxy.size.height * 0.09), weight: .black, design: .rounded))
-                    .tracking(2).foregroundStyle(tint)
+                    .tracking(2).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.4)
                 Text(clockText(left, countUp: s.stopwatch))
                     .font(.system(size: proxy.size.height * 0.54, weight: .black, design: .rounded))
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.15)
                     .frame(maxWidth: .infinity)
                 if !basic, let phase, phase.round > 0 {
                     Text("Round \(phase.round) of \(s.workout.rounds)" + (s.workout.sets > 1 ? " · Set \(phase.set) of \(s.workout.sets)" : ""))
-                        .font(.title2.bold()).foregroundStyle(.secondary)
+                        .font(.title2.bold()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.4)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.horizontal, 12)
         }.accessibilityElement(children: .combine)
     }
 
-    private func timer(_ s: Session) -> some View {
-        let t = store.now
-        let elapsed = s.elapsed(t)
-        let basic = s.workout.kind == .basic || s.stopwatch
+    // Keep the state, modals and single clock subscription above every layout.
+    @ViewBuilder
+    private func presentation(_ s: Session, layout: TimerLayout, size: CGSize) -> some View {
+        switch layout {
+        case .clockOnly:
+            landscape(s)
+        case .stacked:
+            stacked(s, size: size)
+        case .columns:
+            HStack(spacing: 0) {
+                clockPane(s)
+                Divider()
+                controlPane(s)
+            }
+        case .folded:
+            #if compiler(>=6.4) && !WTP_SDK_27_0
+            if #available(iOS 27.1, *) {
+                // The system positions primary above secondary in tabletop
+                // and on the leading side when the fold runs vertically.
+                ArrangementView {
+                    clockPane(s)
+                } secondary: {
+                    controlPane(s)
+                }
+                .arrangementViewStyle(.split)
+            } else {
+                stacked(s, size: size)
+            }
+            #else
+            stacked(s, size: size)
+            #endif
+        }
+    }
+
+    private func stacked(_ s: Session, size: CGSize) -> some View {
+        let small = size.height < 700 || size.width < 360
+        let d = TimerLayout.dialSize(in: size, separate: false, basic: s.workout.isBasicMode)
+        return ScrollView {
+            VStack(spacing: small ? 10 : 16) {
+                setup(s)
+                dial(s, diameter: d)
+                controls(s)
+            }
+            .frame(maxWidth: 520)
+            .padding(.horizontal, small ? 10 : 16)
+            .padding(.vertical, small ? 8 : 16)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func clockPane(_ s: Session) -> some View {
+        GeometryReader { proxy in
+            let d = TimerLayout.dialSize(in: proxy.size, separate: true, basic: s.workout.isBasicMode)
+            Group {
+                if d < 210 {
+                    landscape(s)
+                } else {
+                    dial(s, diameter: d)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func controlPane(_ s: Session) -> some View {
+        GeometryReader { proxy in
+            let inset: CGFloat = proxy.size.width < 340 ? 10 : 20
+            ScrollView {
+                VStack(spacing: proxy.size.height < 430 ? 10 : 18) {
+                    setup(s)
+                    controls(s)
+                }
+                .frame(maxWidth: 508)
+                .padding(.horizontal, inset)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func tint(_ s: Session) -> Color {
+        s.workout.isBasicMode ? .violet : (s.phase(store.now)?.role == .work ? .coral : .teal)
+    }
+
+    private func dial(_ s: Session, diameter: CGFloat) -> some View {
+        let elapsed = s.elapsed(store.now)
         let idle = !s.running && elapsed == 0
-        let phase = s.phase(t)
+        let phase = s.phase(store.now)
         let left = s.stopwatch ? elapsed : max(0, Double(phase?.end ?? 0) - elapsed)
         let progress = s.stopwatch ? elapsed.truncatingRemainder(dividingBy: 60) / 60 : left / Double(phase?.duration ?? 1)
-        let colour: Color = basic ? .violet : (phase?.role == .work ? .coral : .teal)
-        return ScrollView {
-            VStack(spacing: 17) {
-                if basic {
-                    Picker("Timer mode", selection: Binding(get: { s.stopwatch }, set: { value in store.change(.preset(value ? .stopwatch : .basic)) })) {
-                        Text("Count down").tag(false)
-                        Text("Count up").tag(true)
-                    }.pickerStyle(.segmented).disabled(!idle || locked)
-                } else if let p = phase {
-                    VStack(spacing: 10) {
-                        if p.round > 0 {
-                            Text("Round \(p.round) of \(s.workout.rounds)").font(.title2.bold())
-                            if s.workout.sets > 1 { Text("Set \(p.set) of \(s.workout.sets)").foregroundStyle(.secondary) }
-                            if s.workout.rounds <= 24 {
-                                HStack(spacing: 4) {
-                                    ForEach(1...s.workout.rounds, id: \.self) { n in
-                                        RoundedRectangle(cornerRadius: 4).fill(n <= p.round ? colour : colour.opacity(0.12)).frame(height: 12)
-                                    }
-                                }.padding(.horizontal, 16)
-                            } else {
-                                ProgressView(value: Double(p.round), total: Double(s.workout.rounds)).tint(colour)
-                            }
-                        } else { Text(p.label).font(.title2.bold()) }
-                    }
+        let colour = tint(s)
+        let basic = s.workout.isBasicMode
+        let line = min(24, diameter * 0.052)
+        let ring = max(0, diameter - line)
+        let editable = idle && !locked && !s.stopwatch
+        let caption = basic ? (s.running ? "Running" : idle ? "Ready" : "Paused") : (phase?.label ?? "Complete")
+        return ZStack {
+            Circle().stroke(colour.opacity(0.16), lineWidth: line)
+            Circle().trim(from: 0, to: CGFloat(min(1, max(0, progress))))
+                .stroke(AngularGradient(colors: [colour, basic ? .cyan : colour.opacity(0.8), colour], center: .center),
+                        style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            VStack(spacing: diameter * 0.018) {
+                Text(clockText(left, countUp: s.stopwatch))
+                    .font(.system(size: diameter * 0.29, weight: .black, design: .rounded))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.25)
+                    .accessibilityIdentifier("timer.clock")
+                if s.stopwatch {
+                    Text(String(format: ".%01d", Int(elapsed * 10) % 10))
+                        .font(.system(size: diameter * 0.084, weight: .bold)).monospacedDigit()
+                } else if !basic || !editable {
+                    Text(caption.uppercased())
+                        .font(.system(size: min(30, diameter * 0.065), weight: .bold))
+                        .lineLimit(1).minimumScaleFactor(0.55).foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 5)
+                        .background(colour, in: Capsule())
+                        .frame(maxWidth: diameter * 0.60)
                 }
-                if !basic {
-                    HStack(spacing: 8) {
-                        IntervalBox(label: s.workout.kind == .run ? "Run" : "Work", value: clockText(Double(s.workout.work)), tint: .coral, editable: idle && !locked) { numericField = .work }
-                        IntervalBox(label: s.workout.kind == .run ? "Walk" : "Rest", value: clockText(Double(s.workout.rest)), tint: .teal, editable: idle && !locked) { numericField = .rest }
-                        IntervalBox(label: "Rounds", value: String(s.workout.rounds), tint: .brand, editable: idle && !locked) { numericField = .rounds }
-                    }
+                if editable {
+                    Label("Tap to edit", systemImage: "pencil")
+                        .font(.system(size: min(21, diameter * 0.05), weight: .bold))
+                        .foregroundStyle(.secondary)
                 }
-                ZStack {
-                    Circle().stroke(colour.opacity(0.16), lineWidth: 18)
-                    Circle().trim(from: 0, to: CGFloat(min(1, max(0, progress))))
-                        .stroke(AngularGradient(colors: [colour, basic ? .cyan : colour.opacity(0.8), colour], center: .center), style: StrokeStyle(lineWidth: 18, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    VStack(spacing: 8) {
-                        Text(clockText(left, countUp: s.stopwatch))
-                            .font(.system(size: 98, weight: .black, design: .rounded)).monospacedDigit()
-                            .lineLimit(1).minimumScaleFactor(0.25)
-                        if !basic, let p = phase {
-                            Text(p.label.uppercased()).font(.headline.bold()).lineLimit(2).minimumScaleFactor(0.7)
-                                .multilineTextAlignment(.center).foregroundStyle(.white)
-                                .padding(.horizontal, 20).padding(.vertical, 7).background(colour, in: Capsule())
-                        } else if s.stopwatch {
-                            Text(String(format: ".%01d", Int(elapsed * 10) % 10)).font(.title.bold()).monospacedDigit()
-                        }
-                        if idle && !locked && !s.stopwatch {
-                            Label("Tap to edit", systemImage: "pencil").font(.caption.bold()).foregroundStyle(.secondary)
-                        }
-                    }.padding(.horizontal, 24)
-                }.aspectRatio(1, contentMode: .fit).frame(maxWidth: basic ? 360 : 295).padding(10)
-                    .overlay {
-                        if idle && !locked && !s.stopwatch {
-                            Button { numericField = basic ? .countdown : .work } label: {
-                                Circle().fill(Color.clear).contentShape(Circle())
-                            }.buttonStyle(.plain).accessibilityLabel(basic ? "Edit countdown time" : "Edit work time")
-                        }
-                    }
-                if locked {
-                    Label("Controls locked. Tap the lock to unlock.", systemImage: "lock.fill").font(.callout)
-                } else {
-                    if basic && !s.stopwatch {
-                        HStack(spacing: 8) {
-                            adjustment(-15)
-                            if idle {
-                                Button { numericField = .countdown } label: {
-                                    Text("Set time").font(.headline)
-                                        .lineLimit(1).minimumScaleFactor(0.7)
-                                        .frame(maxWidth: .infinity, minHeight: 44)
-                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.brand, lineWidth: 1.4))
-                                }.buttonStyle(.plain).foregroundStyle(Color.brand)
+            }.frame(width: diameter * 0.79)
+        }
+        .frame(width: ring, height: ring)
+        .frame(width: diameter, height: diameter)
+        .accessibilityElement(children: .combine)
+        .overlay {
+            if editable {
+                Button { numericField = basic ? .countdown : .work } label: {
+                    Circle().fill(Color.clear).contentShape(Circle())
+                }.buttonStyle(.plain).accessibilityLabel(basic ? "Edit countdown time" : "Edit work time")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func setup(_ s: Session) -> some View {
+        let basic = s.workout.isBasicMode
+        let idle = !s.running && s.elapsed(store.now) == 0
+        let phase = s.phase(store.now)
+        let colour = tint(s)
+        if basic {
+            Picker("Timer mode", selection: Binding(get: { s.stopwatch }, set: { value in store.change(.preset(value ? .stopwatch : .basic)) })) {
+                Text("Count down").tag(false)
+                Text("Count up").tag(true)
+            }.pickerStyle(.segmented).disabled(!idle || locked)
+        } else if let p = phase {
+            VStack(spacing: 10) {
+                if p.round > 0 {
+                    Text("Round \(p.round) of \(s.workout.rounds)").font(.title2.bold())
+                    if s.workout.sets > 1 { Text("Set \(p.set) of \(s.workout.sets)").foregroundStyle(.secondary) }
+                    if s.workout.rounds <= 24 {
+                        HStack(spacing: 4) {
+                            ForEach(1...s.workout.rounds, id: \.self) { n in
+                                RoundedRectangle(cornerRadius: 4).fill(n <= p.round ? colour : colour.opacity(0.12)).frame(height: 12)
                             }
-                            adjustment(15)
-                        }
-                    } else if !basic {
-                        let next = s.index(t) + 1
-                        HStack {
-                            Circle().fill(.cyan).frame(width: 13)
-                            if next < s.phases.count {
-                                Text("Next: " + s.phases[next].label).lineLimit(1)
-                                Spacer()
-                                Text(clockText(Double(s.phases[next].duration)))
-                            } else { Text("Final interval"); Spacer() }
-                        }.font(.headline).padding(12).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                        }.padding(.horizontal, 16)
+                    } else {
+                        ProgressView(value: Double(p.round), total: Double(s.workout.rounds)).tint(colour)
                     }
-                    Action(title: s.running ? "Pause" : idle ? "Start" : "Resume", icon: s.running ? "pause.fill" : "play.fill", colour: colour) { store.toggle() }
-                    HStack {
-                        Action(title: "Reset", icon: "arrow.counterclockwise", colour: .brand, filled: false) { store.reset() }
-                        if s.stopwatch {
-                            Action(title: "Lap", icon: "flag", filled: false) {
-                                store.data.session?.lap(Date()); store.persist()
-                            }.disabled(!s.running).opacity(s.running ? 1 : 0.45)
-                        } else if !basic {
-                            if idle {
-                                Action(title: "Edit", icon: "slider.horizontal.3", filled: false) { editing = true }
-                            } else {
-                                Action(title: "Skip", icon: "forward.end", filled: false) { store.skip() }
-                            }
-                        }
-                    }
+                } else { Text(p.label).font(.title2.bold()) }
+            }
+        }
+        if !basic {
+            let fields = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+            fields {
+                IntervalBox(label: s.workout.kind == .run ? "Run" : "Work", value: clockText(Double(s.workout.work)), tint: .coral, editable: idle && !locked) { numericField = .work }
+                IntervalBox(label: s.workout.kind == .run ? "Walk" : "Rest", value: clockText(Double(s.workout.rest)), tint: .teal, editable: idle && !locked) { numericField = .rest }
+                IntervalBox(label: "Rounds", value: String(s.workout.rounds), tint: .brand, editable: idle && !locked) { numericField = .rounds }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func controls(_ s: Session) -> some View {
+        let t = store.now
+        let elapsed = s.elapsed(t)
+        let basic = s.workout.isBasicMode
+        let idle = !s.running && elapsed == 0
+        let colour = tint(s)
+        if locked {
+            Label("Controls locked. Tap the lock to unlock.", systemImage: "lock.fill").font(.callout)
+        } else {
+            if basic && !s.stopwatch {
+                HStack(spacing: 8) {
+                    adjustment(-15)
                     if idle {
-                        Button { quickEditor = .new(from: s.workout) } label: {
-                            Label("Save quick time", systemImage: "plus").font(.headline)
-                        }.frame(minHeight: 44)
+                        Button { numericField = .countdown } label: {
+                            Text("Set time").font(.headline)
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.brand, lineWidth: 1.4))
+                        }.buttonStyle(.plain).foregroundStyle(Color.brand)
                     }
-                    if !idle {
-                        Button("Finish and save") {
-                            store.now = Date()
-                            var current = s
-                            current.pause(store.now)
-                            store.finish(current, silent: true)
-                        }.frame(minHeight: 42).font(.headline)
-                    }
-                    if s.stopwatch {
-                        ForEach(s.laps.indices.reversed(), id: \.self) { i in
-                            HStack {
-                                Text("Lap \(i+1)"); Spacer()
-                                Text(String(format: "%.2f s", s.laps[i] - (i == 0 ? 0 : s.laps[i-1]))).monospacedDigit()
-                            }
-                        }
-                    } else if !basic {
-                        Text("Workout remaining  " + clockText(s.total - elapsed)).font(.subheadline).foregroundStyle(.secondary)
+                    adjustment(15)
+                }
+            } else if !basic {
+                let next = s.index(t) + 1
+                HStack {
+                    Circle().fill(.cyan).frame(width: 13, height: 13)
+                    if next < s.phases.count {
+                        Text("Next: " + s.phases[next].label).lineLimit(1)
+                        Spacer()
+                        Text(clockText(Double(s.phases[next].duration)))
+                    } else { Text("Final interval"); Spacer() }
+                }.font(.headline).padding(12).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
+            }
+            Action(title: s.running ? "Pause" : idle ? "Start" : "Resume", icon: s.running ? "pause.fill" : "play.fill", colour: colour) { store.toggle() }
+            HStack {
+                Action(title: "Reset", icon: "arrow.counterclockwise", colour: .brand, filled: false) { store.reset() }
+                if s.stopwatch {
+                    Action(title: "Lap", icon: "flag", filled: false) {
+                        store.data.session?.lap(Date()); store.persist()
+                    }.disabled(!s.running).opacity(s.running ? 1 : 0.45)
+                } else if !basic {
+                    if idle {
+                        Action(title: "Edit", icon: "slider.horizontal.3", filled: false) { editing = true }
+                    } else {
+                        Action(title: "Skip", icon: "forward.end", filled: false) { store.skip() }
                     }
                 }
-            }.padding(20)
+            }
+            if idle {
+                Button { quickEditor = .new(from: s.workout) } label: {
+                    Label("Save quick time", systemImage: "plus").font(.headline)
+                }.frame(minHeight: 44)
+            }
+            if !idle {
+                Button("Finish and save") {
+                    store.now = Date()
+                    var current = s
+                    current.pause(store.now)
+                    store.finish(current, silent: true)
+                }.frame(minHeight: 44).font(.headline)
+            }
+            if s.stopwatch {
+                ForEach(s.laps.indices.reversed(), id: \.self) { i in
+                    HStack {
+                        Text("Lap \(i+1)"); Spacer()
+                        Text(String(format: "%.2f s", s.laps[i] - (i == 0 ? 0 : s.laps[i-1]))).monospacedDigit()
+                    }
+                }
+            } else if !basic {
+                Text("Workout remaining  " + clockText(s.total - elapsed)).font(.subheadline).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -254,6 +374,7 @@ struct TimerScreen: View {
 }
 
 struct IntervalBox: View {
+    @Environment(\.horizontalSizeClass) private var widthClass
     let label: String
     let value: String
     let tint: Color
@@ -263,13 +384,13 @@ struct IntervalBox: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 3) {
-                    Text(label).font(.caption.bold()).foregroundStyle(.secondary)
+                    Text(label).font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.65)
                     Spacer(minLength: 0)
                     if editable { Image(systemName: "pencil").font(.caption2).foregroundStyle(tint) }
                 }
-                Text(value).font(.system(size: 26, weight: .black, design: .rounded))
+                Text(value).font(.system(size: widthClass == .regular ? 32 : 26, weight: .black, design: .rounded))
                     .monospacedDigit().foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.5)
-            }.padding(10).frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
+            }.padding(10).frame(maxWidth: .infinity, minHeight: widthClass == .regular ? 88 : 72, alignment: .leading)
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(tint.opacity(0.45), lineWidth: 1.4))
                 .contentShape(Rectangle())
