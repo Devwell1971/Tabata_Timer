@@ -9,6 +9,8 @@ struct Options: Codable {
     var theme = "System"
     var sound = true, voice = true, haptics = true, countdown = true, awake = true
     var alerts = false, live = true
+    // Optional migration marker. Ask once in context, never overwrite a chosen setting.
+    var backgroundAlertPrompted: Bool? = nil
     var tone: Tone = .horn
     // Optional for decoding existing v1.0 settings.
     var cueVolume: Double? = nil

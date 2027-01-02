@@ -68,7 +68,7 @@ assert info["CFBundleShortVersionString"] == "$(MARKETING_VERSION)"
 assert info["CFBundleVersion"] == "$(CURRENT_PROJECT_VERSION)"
 assert '"Workout timer", "Timer", "WT"' in main and "CSSearchableIndex.default().indexSearchableItems" in main
 assert re.findall(r"MARKETING_VERSION\s*=\s*([^;]+);", project) == ["1.04"] * 4
-assert re.findall(r"CURRENT_PROJECT_VERSION\s*=\s*([^;]+);", project) == ["9"] * 4
+assert re.findall(r"CURRENT_PROJECT_VERSION\s*=\s*([^;]+);", project) == ["11"] * 4
 assert sorted(re.findall(r"PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^;]+);", project)) == sorted(["net.flyingmile.workouttimerpro"] * 2 + ["net.flyingmile.workouttimerpro.live"] * 2)
 
 assert "id6854870540?action=write-review" in settings and "Rate This App" in settings
@@ -79,7 +79,7 @@ assert 'reviewProgress = try c.decodeIfPresent' in store
 assert 'reviewProgress?.record(session, at: now)' in section(store, "func finish(", "func tick(")
 assert 'count == 5 || count == 25' in engine
 assert settings.index('Section("1.04 ·') < settings.index('Section("1.03 ·')
-assert '?? "1.04"' in settings and '?? "9"' in settings
+assert '?? "1.04"' in settings and '?? "11"' in settings
 assert re.findall(r'TARGETED_DEVICE_FAMILY\s*=\s*([^;]+);', project) == ['"1,2"'] * 4
 assert re.findall(r'IPHONEOS_DEPLOYMENT_TARGET\s*=\s*([^;]+);', project) == ['17.0'] * 2
 assert not info.get("UIRequiresFullScreen", False)
@@ -88,7 +88,17 @@ assert set(info["UISupportedInterfaceOrientations"]) == orientations
 assert set(info["UISupportedInterfaceOrientations~ipad"]) == orientations | {"UIInterfaceOrientationPortraitUpsideDown"}
 assert "reservedRegions(kind: .division)" in main and "options: .includeInactive" in main
 assert "TimerLayout.choose(" in timer and "layout == .clockOnly ? .hidden" in timer
-assert timer.count(".onReceive(ticker)") == 1 and timer.count("store.tick()") == 1
+assert "Timer.publish" not in timer and "store.tick()" not in timer
+assert "private var tickerTask: Task<Void, Never>?" in store
+assert "guard tickerTask == nil else { return }" in store
+assert "self.tick()" in section(store, "private func updateTicker()", "private func offerBackgroundAlerts()")
+assert "updateTicker()" in section(store, "func reset(", "func finish(")
+assert "updateTicker()" in section(store, "func foreground(", "func sync(")
+assert "cues.schedule(current, options: options)" in section(store, "func sync()", "func open(")
+assert store.index("cues.schedule(current, options: options)") < store.index("guard inForeground else { return }")
+assert "offerBackgroundAlerts()" in section(store, "func toggle()", "func skip()")
+assert "backgroundAlertPrompted" in engine and "alertAuthorization() == .notDetermined" in store
+assert "store.setBackgroundAlerts($0)" in library
 assert "geometry.size.width > geometry.size.height" not in timer
 assert "if activeDivision { return .folded }" in engine
 for source in (timer, main):
@@ -109,5 +119,5 @@ for file in ios.rglob("*"):
             for asset in metadata.get("images", []):
                 if "filename" in asset:
                     assert (file.parent / asset["filename"]).is_file(), asset["filename"]
-print("PASS: 1.04 build 9 universal source layout, actions, entitlement wiring, timer controls, native search metadata and project/asset configuration.")
+print("PASS: 1.04 build 11 universal source layout, actions, entitlement wiring, timer controls, native search metadata and project/asset configuration.")
 print("Not a compiled iOS build or device test.")

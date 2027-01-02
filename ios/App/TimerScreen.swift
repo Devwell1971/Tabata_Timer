@@ -1,11 +1,9 @@
 import SwiftUI
-import Combine
 
 struct TimerScreen: View {
     @EnvironmentObject private var store: Store
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
-    private let ticker = Timer.publish(every: 0.10, on: .main, in: .common).autoconnect()
     @State private var discard = false
     @State private var editing = false
     @State private var locked = false
@@ -83,9 +81,6 @@ struct TimerScreen: View {
                 Button("OK") { store.message = nil }
             } message: { Text(store.message ?? "") }
         }.interactiveDismissDisabled()
-        .onReceive(ticker) { _ in
-            DispatchQueue.main.async { store.tick() }
-        }
     }
 
     private func landscape(_ s: Session) -> some View {

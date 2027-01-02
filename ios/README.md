@@ -1,6 +1,6 @@
 # Workout Timer Pro by Flexibeast
 
-Version 1.04 (build 9) for TestFlight preparation. Universal SwiftUI app for iPhone and iPad running iOS or iPadOS 17 and later. The app and its Live Activity use Apple frameworks. There are no package downloads, API keys, logins or server services. The native app and website are separate releases.
+Version 1.04 (build 11) for TestFlight preparation. Universal SwiftUI app for iPhone and iPad running iOS or iPadOS 17 and later. The app and its Live Activity use Apple frameworks. There are no package downloads, API keys, logins or server services. The native app and website are separate releases.
 
 ## Version 1.04 device support
 
@@ -9,7 +9,16 @@ Use Xcode 27.1 or later for the TestFlight archive. The iOS 27.1 SDK exposes the
 - On a phone, rotate sideways for the large clock and upright for the controls. Home, saved times and timer controls adjust to available space.
 - On an open Duo, the dial sits beside the controls in a wide enough window. The system arranges the dial above the controls when the fold is horizontal, or beside them for a vertical fold. A narrow split uses the single scrolling column.
 - On iPad, enlarge the window for a larger dial and control panel. A narrow window stacks the timer and controls. One workout remains active as the window resizes. Multiple simultaneous workouts and cross-device sync are outside this update.
-- The Live Activity and app share version 1.04, build 9 and both device families. Settings includes the current release notes. The same StoreKit product, app IDs, local storage, ten-workout allowance and review milestones are retained.
+- The Live Activity and app share version 1.04, build 11 and both device families. Settings includes the current release notes. The same StoreKit product, app IDs, local storage, ten-workout allowance and review milestones are retained.
+
+## Build 11: background workout alerts — physical device verification
+
+- Fresh install: start a timed workout with Sound on; grant notification permission when asked. With existing installs, open Settings and turn on Background / Lock Screen alerts. If previously denied, enable Allow Notifications and Sounds in iOS Settings.
+- Use a short 10-second work / 5-second rest, two-round Tabata. Confirm the horn, then spoken prompt, while the app is active. Open a sheet or switch orientation; the timer and cues should continue.
+- Go to the iPhone Home Screen or another app, and separately lock the phone. Verify the chosen notification sound at rest, work and completion, with no duplicate cue on returning. Test with music and headphones; notification routing, volume and Focus are controlled by iOS.
+- Pause and wait beyond the original deadline; expect no phase alert. Resume, verify the new deadline. Skip, adjust a Basic timer, reset and discard; verify superseded alerts do not fire. Check Sound off or volume zero, background alerts off, and notification permission denied.
+- Reopen after completion; verify exactly one history entry and one trial completion. Stopwatch should not schedule phase notifications. Check long workouts with more than 60 boundaries; the existing limit still applies.
+- No silent audio tricks or background audio entitlement. System notification sounds are not live voice coaching or countdown beeps. Physical iPhone/iPad testing and the signed Xcode archive are required before replacing the App Review build.
 
 ## TestFlight checks
 
@@ -17,7 +26,7 @@ Use Xcode 27.1 or later for the TestFlight archive. The iOS 27.1 SDK exposes the
 2. In Device Hub, use a small iPhone and a Max. Start a Tabata session, rotate, then return. Check the same phase and elapsed time. Verify the controls lock, stopwatch laps, voice and one Stats entry per finished workout. Try larger text, light and dark appearance.
 3. On iPhone Duo, start on the closed display, open fully, fold horizontally, rotate the fold vertically, close and reopen. Repeat while paused and editing a quick time. Check the dial, controls, edit state and lock. Check for missed or duplicate alerts at a transition.
 4. On iPad mini and a large iPad, test all orientations and resize alongside another app during work and rest. Verify no actions disappear in a short window. Check behaviour in the background and on return. Use a physical device to verify the Live Activity, audio and purchase restoration.
-5. To upload internally, select the same development team for both targets. Select WorkoutTimerPro, Any iOS Device (arm64), then Product → Archive. Verify 1.04 (9) in Organizer. Choose Distribute App → TestFlight Internal Only and upload. After Apple processing, check the internal group and any compliance prompts. This upload option is for internal testing only. Use App Store Connect distribution instead if this particular binary also needs external testing or eventual App Store review.
+5. To upload internally, select the same development team for both targets. Select WorkoutTimerPro, Any iOS Device (arm64), then Product → Archive. Verify 1.04 (11) in Organizer. Choose Distribute App → TestFlight Internal Only and upload. After Apple processing, check the internal group and any compliance prompts. This upload option is for internal testing only. Use App Store Connect distribution instead if this particular binary also needs external testing or eventual App Store review.
 
 ## Open on a Mac
 
@@ -102,7 +111,7 @@ On a physical iPhone, check the following in both appearance modes.
 
 - Saved plans, session state and history use an atomic JSON file in Application Support. The device's backup settings apply. No data sync, HealthKit, watchOS or analytics in this build. StoreKit handles optional in-app purchases; no external payment processor is used.
 - Timing uses absolute deadlines so a suspended app can catch up. A manual system clock change can affect a running session. Skipped time is excluded from recorded training. EMOM uses 60-second rounds and Tabata includes the last rest by default.
-- In the foreground the app mixes sound with music and can use speech and haptics. In the background it relies on time-triggered local notifications. iOS controls delivery and volume. The app schedules up to 59 upcoming changes and the finish, refreshing on return. Keep the timer visible for spoken cues and countdown beeps.
+- In the foreground the app mixes sound with music and can use speech and haptics. In the background it relies on time-triggered local notifications. iOS controls delivery and volume. The app schedules up to 59 upcoming changes and the finish, refreshing on return. The app-owned ticker supplies spoken cues and countdown beeps anywhere in the active app. On the first timed workout with sound enabled, the app requests notification permission if not yet determined. Enable Background / Lock Screen alerts in Settings to receive the selected sound when locked or using another app. Voice and countdown beeps are foreground-only.
 - The Lock Screen and Dynamic Island show total remaining or elapsed time. After a suspended workout finishes, reopen the app to finalise history and dismiss the Live Activity.
 - The app has a local privacy explanation. Before App Store submission, add live support and privacy links, review privacy disclosures against the final build, check signing, verify the name and complete device testing.
 

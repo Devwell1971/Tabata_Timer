@@ -1,6 +1,7 @@
 import SwiftUI
 import StoreKit
 import Security
+import UserNotifications
 
 struct ResultEntry: Identifiable, Codable {
     var id: UUID
@@ -71,6 +72,8 @@ final class Store: ObservableObject {
     private let file = URL.applicationSupportDirectory.appending(path: "training-v1.json")
     private var writable = true
     private var inForeground = false
+    private var tickerTask: Task<Void, Never>?
+    private var alertPermissionTask: Task<Void, Never>?
     private var previousSecond = -1
     var options: Options { data.options }
 
@@ -120,7 +123,11 @@ final class Store: ObservableObject {
         print("[WorkoutTimer] Workout data ready. Restoring timer: \(showingTimer)")
         #endif
     }
-    deinit { entitlementListener?.cancel() }
+    deinit {
+        entitlementListener?.cancel()
+        tickerTask?.cancel()
+        alertPermissionTask?.cancel()
+    }
 
     func refreshEntitlement() async {
         entitlementGeneration += 1
@@ -242,12 +249,74 @@ final class Store: ObservableObject {
     func deleteQuickTime(_ id: UUID) {
         data.quickTimes.removeAll { $0.id == id }; persist()
     }
+    // The store owns timing, not a presented SwiftUI view. Only one task ticks
+    // a running foreground session; navigation and view recreation cannot stop it.
+    private func updateTicker() {
+        guard inForeground, data.session?.running == true else {
+            tickerTask?.cancel()
+            tickerTask = nil
+            return
+        }
+        guard tickerTask == nil else { return }
+        tickerTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                guard !Task.isCancelled, let self else { return }
+                self.tick()
+            }
+        }
+    }
+
+    // Request system notification permission when starting a workout for the first
+    // time, not on launch. Existing authorized users who disabled alerts keep that
+    // preference. A denied request still permits all foreground timer features.
+    private func offerBackgroundAlerts() {
+        guard options.sound, options.soundLevel > 0,
+              data.options.backgroundAlertPrompted != true,
+              alertPermissionTask == nil else { return }
+        data.options.backgroundAlertPrompted = true
+        persist()
+        guard !options.alerts else { return }
+        alertPermissionTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { if !Task.isCancelled { self.alertPermissionTask = nil } }
+            guard await self.cues.alertAuthorization() == .notDetermined, !Task.isCancelled else { return }
+            let allowed = await self.cues.requestAlerts()
+            guard !Task.isCancelled else { return }
+            if allowed {
+                self.data.options.alerts = true
+                self.sync()
+            }
+        }
+    }
+
+    func setBackgroundAlerts(_ enabled: Bool) {
+        alertPermissionTask?.cancel()
+        alertPermissionTask = nil
+        data.options.backgroundAlertPrompted = true
+        if !enabled {
+            data.options.alerts = false
+            sync()
+            return
+        }
+        persist()
+        alertPermissionTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { if !Task.isCancelled { self.alertPermissionTask = nil } }
+            let allowed = await self.cues.requestAlerts()
+            guard !Task.isCancelled else { return }
+            self.data.options.alerts = allowed
+            self.sync()
+            if !allowed { self.message = "Allow notifications in your device settings to hear background workout alerts." }
+        }
+    }
+
     func foreground(_ active: Bool) {
         inForeground = active
         if active { Task { [weak self] in await self?.refreshEntitlement() } }
         // There is no audio, notification or Live Activity work on a fresh launch.
         // Timer actions, preferences and saved workouts persist their own updates.
-        guard data.session != nil else { return }
+        guard data.session != nil else { updateTicker(); return }
         UIApplication.shared.isIdleTimerDisabled = active && data.session?.running == true && options.awake
         if active {
             tick(silent: true)
@@ -255,13 +324,17 @@ final class Store: ObservableObject {
             if data.session?.running == true && (options.sound || options.voice) { cues.activate() }
             sync()
         } else { cues.stop(); persist() }
+        updateTicker()
     }
     func sync() {
         persist()
-        guard inForeground else { return }
         let current = data.session
-        UIApplication.shared.isIdleTimerDisabled = current?.running == true && options.awake
+        // Only schedule on state changes, including permission granted while the
+        // app is inactive; notifications stay armed if iOS suspends the process.
         cues.schedule(current, options: options)
+        updateTicker()
+        guard inForeground else { return }
+        UIApplication.shared.isIdleTimerDisabled = current?.running == true && options.awake
         cues.display(current, enabled: options.live && (current?.running == true || (current?.elapsed(now) ?? 0) > 0))
     }
     func open(_ workout: Workout, start: Bool = false) {
@@ -295,6 +368,7 @@ final class Store: ObservableObject {
         previousSecond = -1
         data.session = s
         sync()
+        if s.running && !s.stopwatch { offerBackgroundAlerts() }
     }
     func skip() {
         now = Date()
@@ -311,6 +385,7 @@ final class Store: ObservableObject {
         if let s = data.session { data.session = close ? nil : Session(s.workout) }
         previousSecond = -1
         if close { showingTimer = false }
+        updateTicker()
         persist()
         UIApplication.shared.isIdleTimerDisabled = false
         cues.schedule(nil, options: options)

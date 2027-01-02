@@ -170,6 +170,10 @@ final class Cues: NSObject, AVAudioPlayerDelegate {
         }
     }
 
+    func alertAuthorization() async -> UNAuthorizationStatus {
+        await centre.notificationSettings().authorizationStatus
+    }
+
     func requestAlerts() async -> Bool {
         (try? await centre.requestAuthorization(options: [.alert, .sound])) == true
     }
@@ -196,7 +200,7 @@ final class Cues: NSObject, AVAudioPlayerDelegate {
                     let next = session.phases[i+1]
                     note.body = next.label + " · " + clockText(Double(next.duration))
                 } else { note.body = "Workout complete" }
-                if options.sound { note.sound = UNNotificationSound(named: UNNotificationSoundName(rawValue: options.tone.file)) }
+                if options.sound && options.soundLevel > 0 { note.sound = UNNotificationSound(named: UNNotificationSoundName(rawValue: options.tone.file)) }
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
                 let request = UNNotificationRequest(identifier: "phase-\(i)", content: note, trigger: trigger)
                 do { try await centre.add(request) }

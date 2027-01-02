@@ -82,7 +82,22 @@ settings.voice = false
 var savedSettings = try JSONDecoder().decode(Options.self, from: JSONEncoder().encode(settings))
 savedSettings.applyVoiceDefaultIfNeeded()
 precondition(!savedSettings.voice && savedSettings.voiceDefaultApplied == true)
-print("Timer, quick-time and voice-default checks passed")
+precondition(settings.backgroundAlertPrompted == nil)
+settings.backgroundAlertPrompted = true
+settings.alerts = false
+let optedOut = try JSONDecoder().decode(Options.self, from: JSONEncoder().encode(settings))
+precondition(optedOut.backgroundAlertPrompted == true && !optedOut.alerts)
+// Background deadlines are absolute and need no on-screen view or running Swift timer.
+var background = Session(.preset(.tabata))
+background.resume(start)
+precondition(background.pendingBoundaries(at(18)).first == 0)
+precondition(background.boundary(background.phases[0].end) == at(20))
+precondition(background.index(at(31)) == 2)
+background.pause(at(35))
+precondition(background.pendingBoundaries(at(120)).isEmpty)
+background.resume(at(120))
+precondition(background.boundary(background.phases[2].end) == at(135))
+print("Timer, quick-time, background deadlines and preference migration checks passed")
 
 
 // Trial usage is independent of saved history and is charged only once per completed session.

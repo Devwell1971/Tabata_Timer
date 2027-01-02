@@ -29,8 +29,8 @@ for path, suffix in [(app, ''), (app / 'PlugIns/WorkoutLive.appex', '.live')]:
     info = plistlib.loads((path / 'Info.plist').read_bytes())
     assert info["CFBundleIdentifier"] == 'net.flyingmile.workouttimerpro' + suffix
     assert info["CFBundleShortVersionString"] == '1.04'
-    assert info["CFBundleVersion"] == '9'
+    assert info["CFBundleVersion"] == '11'
     assert sorted(info["UIDeviceFamily"]) == [1, 2]
-    print(path.name, '1.04 (9) iPhone + iPad')
+    print(path.name, '1.04 (11) iPhone + iPad')
 PY
 echo 'Unsigned checks complete. Verify the device layouts before archiving.'

@@ -406,7 +406,7 @@ struct Stats: View {
 struct SettingsView: View {
     @EnvironmentObject private var store: Store
     private func option<T>(_ path: WritableKeyPath<Options, T>) -> Binding<T> {
-        Binding(get: { store.options[keyPath: path] }, set: { store.data.options[keyPath: path] = $0; store.persist() })
+        Binding(get: { store.options[keyPath: path] }, set: { store.data.options[keyPath: path] = $0; store.sync() })
     }
     var body: some View {
         Form {
@@ -446,7 +446,7 @@ struct SettingsView: View {
                 }
                 Toggle("Voice coach", isOn: option(\.voice))
                 LabeledContent("Cue volume", value: "\(Int(store.options.soundLevel * 100))%")
-                Slider(value: Binding(get: { Double(store.options.soundLevel) }, set: { store.data.options.cueVolume = $0; store.persist() }), in: 0...1)
+                Slider(value: Binding(get: { Double(store.options.soundLevel) }, set: { store.data.options.cueVolume = $0; store.sync() }), in: 0...1)
                 Text("Voice is boosted and spoken only after the selected sound finishes.").font(.caption).foregroundStyle(.secondary)
                 Button("Test voice coach") { store.cues.testVoice(options: store.options) }
                 Toggle("Three-second countdown", isOn: option(\.countdown))
@@ -458,17 +458,12 @@ struct SettingsView: View {
             }
             Section {
                 Toggle("Live Activity", isOn: option(\.live))
-                Toggle("Lock Screen alerts", isOn: Binding(get: { store.options.alerts }, set: { on in
-                    if !on { store.data.options.alerts = false; store.sync(); return }
-                    Task {
-                        let allowed = await store.cues.requestAlerts()
-                        store.data.options.alerts = allowed
-                        if !allowed { store.message = "Allow notifications in your device settings to receive Lock Screen alerts." }
-                        store.sync()
-                    }
-                }))
+                Toggle("Background / Lock Screen alerts", isOn: Binding(
+                    get: { store.options.alerts },
+                    set: { store.setBackgroundAlerts($0) }
+                ))
             } footer: {
-                Text("Live Activity shows total workout time. With alerts enabled, iOS can signal changes when the app is in the background. Focus, silent mode and notification settings can suppress sound. For long workouts we schedule the next 59 changes and the finish. Reopen to refresh. Keep the app open for voice and countdown cues.")
+                Text("Allow notifications to hear the selected alert when using another app or locking your device. Check Sounds in iOS notification settings; Focus and silent mode can suppress alerts. Voice and countdown beeps play while Workout Timer Pro is active. For long workouts we schedule the next 59 changes and the finish; reopen to refresh.")
             }
             Section("App Store") {
                 Link(destination: URL(string: "https://apps.apple.com/app/id6854870540?action=write-review")!) {
@@ -486,6 +481,7 @@ struct SettingsView: View {
                 NavigationLink("What’s new") {
                     List {
                         Section("1.04 · More room for your workout") {
+                            Text("Workout timing and sound no longer depend on the timer screen. Enable background alerts to hear interval changes and completion when using another app or locking the device.")
                             Text("On iPad, use a larger timer alongside your controls. Resize the window to train beside another app.")
                             Text("Open iPhone Duo to see the clock and controls side by side. Partly fold it like a laptop to keep the clock above the controls.")
                             Text("On iPhone, turn the screen sideways for a clear clock and back for controls. Your workout continues through layout changes.")
@@ -525,7 +521,7 @@ struct SettingsView: View {
                             .padding()
                     }.navigationTitle("Privacy")
                 }
-                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.04") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "9")").foregroundStyle(.secondary)
+                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.04") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "11")").foregroundStyle(.secondary)
             }
         }.navigationTitle("Settings")
     }
