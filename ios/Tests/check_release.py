@@ -86,6 +86,21 @@ assert 'basic ? "Work" : (phase?.label ?? "Complete")' in section(timer, "privat
 assert 'basic ? (s.running ? "Work" : idle ? "Ready" : "Paused")' in section(timer, "private func dial(", "private func setup(")
 assert '"Running"' not in timer
 assert "The Basic Timer displays Work rather than Running when started." in section(settings, 'Section("1.04 ·', 'Section("1.03 ·')
+# Persist only committed standard-timer settings, not named presets or active adjustments.
+assert "store.open(store.standardWorkout(kind), standard: true)" in home
+assert "Builder(workout: store.standardWorkout(.custom), standardTimer: true)" in home
+assert "Builder(workout: store.standardWorkout(kind), standardTimer: true)" in library
+assert "store.open(workout, start: true, standard: standardTimer)" in library
+assert library.count("else if standardTimer { store.rememberStandardWorkout(workout) }") == 2
+assert "store.switchBasicMode(to: value ? .stopwatch : .basic)" in timer
+assert "store.adjustCountdown(by: delta)" in timer
+assert "timerDefaults = try c.decodeIfPresent(TimerDefaults.self, forKey: .timerDefaults) ?? TimerDefaults()" in store
+assert "if standard { data.timerDefaults.remember(workout) }" in section(store, "func open(_ workout:", "func change(")
+assert "if standard { data.timerDefaults.remember(workout) }" in section(store, "func change(", "func switchBasicMode(")
+assert "if idle && session.remembersStandardSettings == true" in section(store, "func adjustCountdown(", "func toggle()")
+assert "Session(s.workout, remembersStandardSettings: s.remembersStandardSettings == true)" in section(store, "func reset(", "func finish(")
+assert "var remembersStandardSettings: Bool?" in engine
+assert "Standard timers remember your last settings" in settings
 assert 'Text("Timer name")' in library and 'TextField("Enter a name"' in library
 assert 'Image(systemName: "pencil")' in section(library, "struct QuickTimeEditor: View", "struct Stats: View")
 assert 'SecondsRow(title: "Rest", subtitle: "Between sets"' in library

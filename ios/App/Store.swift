@@ -19,8 +19,9 @@ struct TrainingData: Codable {
     var quickTimes = Workout.defaultQuickTimes
     var trial = TrialLedger()
     var reviewProgress: ReviewProgress?
+    var timerDefaults = TimerDefaults()
 
-    private enum CodingKeys: String, CodingKey { case library, history, options, session, quickTimes, trial, reviewProgress }
+    private enum CodingKeys: String, CodingKey { case library, history, options, session, quickTimes, trial, reviewProgress, timerDefaults }
     init() {}
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -39,6 +40,7 @@ struct TrainingData: Codable {
         // Missing field is an existing v1.0 installation; never replace its history or library.
         quickTimes = try c.decodeIfPresent([Workout].self, forKey: .quickTimes) ?? Workout.defaultQuickTimes
         reviewProgress = try c.decodeIfPresent(ReviewProgress.self, forKey: .reviewProgress)
+        timerDefaults = try c.decodeIfPresent(TimerDefaults.self, forKey: .timerDefaults) ?? TimerDefaults()
         trial = try c.decodeIfPresent(TrialLedger.self, forKey: .trial) ?? TrialLedger()
     }
 }
@@ -392,19 +394,51 @@ final class Store: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = current?.running == true && options.awake
         cues.display(current, enabled: options.live && (current?.running == true || (current?.elapsed(now) ?? 0) > 0))
     }
-    func open(_ workout: Workout, start: Bool = false) {
+    func standardWorkout(_ kind: Kind) -> Workout {
+        data.timerDefaults.workout(for: kind)
+    }
+
+    func rememberStandardWorkout(_ workout: Workout) {
+        data.timerDefaults.remember(workout)
+        persist()
+    }
+
+    func open(_ workout: Workout, start: Bool = false, standard: Bool = false) {
         guard data.session == nil else { showingTimer = true; return }
         guard canStartWorkout else { openUpgrade(); return }
         now = Date()
         reviewPending = false
-        data.session = Session(workout)
+        data.session = Session(workout, remembersStandardSettings: standard)
+        if standard { data.timerDefaults.remember(workout) }
         showingTimer = true
         if start { toggle() } else { persist() }
     }
     func change(_ workout: Workout) {
         guard let session = data.session, !session.running, session.elapsed(now) == 0 else { return }
-        data.session = Session(workout); persist()
+        let standard = session.remembersStandardSettings == true
+        data.session = Session(workout, remembersStandardSettings: standard)
+        if standard { data.timerDefaults.remember(workout) }
+        persist()
     }
+
+    func switchBasicMode(to kind: Kind) {
+        let standard = data.session?.remembersStandardSettings == true
+        change(standard ? standardWorkout(kind) : .preset(kind))
+    }
+
+    func adjustCountdown(by seconds: Int) {
+        now = Date()
+        guard var session = data.session, session.workout.kind == .basic else { return }
+        let idle = !session.running && session.elapsed(now) == 0
+        session.adjust(seconds, at: now)
+        data.session = session
+        // Mid-workout extensions/reductions are session-only, not a new default.
+        if idle && session.remembersStandardSettings == true {
+            data.timerDefaults.remember(session.workout)
+        }
+        sync()
+    }
+
     func toggle() {
         now = Date()
         guard var s = data.session else { return }
@@ -437,7 +471,9 @@ final class Store: ObservableObject {
     }
     func reset(close: Bool = false) {
         cues.stop()
-        if let s = data.session { data.session = close ? nil : Session(s.workout) }
+        if let s = data.session {
+            data.session = close ? nil : Session(s.workout, remembersStandardSettings: s.remembersStandardSettings == true)
+        }
         previousSecond = -1
         if close { showingTimer = false }
         updateTicker()

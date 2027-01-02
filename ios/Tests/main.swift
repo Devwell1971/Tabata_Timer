@@ -44,6 +44,54 @@ for kind in Kind.allCases where kind != .stopwatch {
         precondition(s.index(at(Double(phase.end))) == i + 1)
     }
 }
+// v1.04: each standard timer retains a full independent configuration.
+var remembered = TimerDefaults()
+for kind in Kind.allCases {
+    precondition(remembered.workout(for: kind).total == Workout.preset(kind).total)
+}
+var twoMinutes = Workout.preset(.basic)
+twoMinutes.setField(.countdown, value: 120)
+remembered.remember(twoMinutes)
+var lastTabata = Workout.preset(.tabata)
+lastTabata.setField(.work, value: 35)
+lastTabata.setField(.rest, value: 15)
+lastTabata.setField(.rounds, value: 5)
+lastTabata.sets = 2; lastTabata.recovery = 30
+lastTabata.warmup = 50; lastTabata.cooldown = 20; lastTabata.exercises = "A, B"
+lastTabata.favourite = true; lastTabata.name = "Named test"
+remembered.remember(lastTabata)
+// Check independence for every remaining standard kind, not just the two common timers.
+var everyKind = TimerDefaults()
+for (index, kind) in Kind.allCases.enumerated() {
+    var configured = Workout.preset(kind)
+    configured.setField(kind == .basic ? .countdown : .work, value: 21 + index)
+    configured.setField(.rounds, value: 2 + index)
+    everyKind.remember(configured)
+}
+let allReloaded = try JSONDecoder().decode(TimerDefaults.self, from: JSONEncoder().encode(everyKind))
+for (index, kind) in Kind.allCases.enumerated() {
+    precondition(allReloaded.workout(for: kind).work == 21 + index)
+    precondition(allReloaded.workout(for: kind).rounds == 2 + index)
+}
+let relaunched = try JSONDecoder().decode(TimerDefaults.self, from: JSONEncoder().encode(remembered))
+let tabataAgain = relaunched.workout(for: .tabata)
+precondition(tabataAgain.work == 35 && tabataAgain.rest == 15 && tabataAgain.rounds == 5)
+precondition(tabataAgain.sets == 2 && tabataAgain.recovery == 30 && tabataAgain.warmup == 50)
+precondition(tabataAgain.cooldown == 20 && tabataAgain.exercises == "A, B" && tabataAgain.finalRest)
+precondition(tabataAgain.name == "Tabata" && !tabataAgain.favourite && tabataAgain.id != lastTabata.id)
+precondition(relaunched.workout(for: .basic).work == 120 && relaunched.workout(for: .hiit).work == 40)
+precondition(relaunched.workout(for: .stopwatch).kind == .stopwatch)
+var temporary = Session(relaunched.workout(for: .basic), remembersStandardSettings: true)
+temporary.resume(start); temporary.adjust(15, at: at(20))
+precondition(temporary.total == 135 && relaunched.workout(for: .basic).work == 120)
+let restoredStandard = try JSONDecoder().decode(Session.self, from: JSONEncoder().encode(temporary))
+precondition(restoredStandard.remembersStandardSettings == true && restoredStandard.id == temporary.id)
+var legacySession = try JSONSerialization.jsonObject(with: JSONEncoder().encode(temporary)) as! [String: Any]
+legacySession.removeValue(forKey: "remembersStandardSettings")
+let legacyRestored = try JSONDecoder().decode(Session.self, from: JSONSerialization.data(withJSONObject: legacySession))
+precondition(legacyRestored.remembersStandardSettings == nil && legacyRestored.id == temporary.id)
+precondition(legacyRestored.elapsed(at(20)) == temporary.elapsed(at(20)))
+precondition(Workout.defaultQuickTimes[0].work == 30)
 // v1.01: independent, typed quick-time snapshots and numeric field constraints.
 let defaults = Workout.defaultQuickTimes
 precondition(defaults.map(\.kind) == [.basic, .tabata, .hiit])

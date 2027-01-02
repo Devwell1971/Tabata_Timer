@@ -203,7 +203,7 @@ struct Home: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 12) {
                 ForEach([Kind.basic, .tabata, .hiit, .emom, .run, .circuit]) { kind in
                     Button {
-                        store.open(.preset(kind))
+                        store.open(store.standardWorkout(kind), standard: true)
                     } label: {
                         VStack(spacing: 7) {
                             Image(systemName: kind.symbol).font(.system(size: width >= 600 ? 40 : 32, weight: .semibold)).foregroundStyle(kind.tint)
@@ -215,7 +215,7 @@ struct Home: View {
                 }
             }
             NavigationLink {
-                Builder(workout: .preset(.custom))
+                Builder(workout: store.standardWorkout(.custom), standardTimer: true)
             } label: {
                 HStack {
                     Image(systemName: Kind.custom.symbol).foregroundStyle(Color.brand)

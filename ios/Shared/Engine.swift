@@ -130,6 +130,29 @@ struct Workout: Identifiable, Codable, Equatable {
     }
 }
 
+// Standard presets are remembered independently from named quick times and saved workouts.
+struct TimerDefaults: Codable {
+    private var settings: [String: Workout] = [:]
+
+    init() {}
+
+    mutating func remember(_ workout: Workout) {
+        var copy = workout
+        copy.name = Workout.preset(workout.kind).name
+        copy.favourite = false
+        settings[workout.kind.rawValue] = copy
+    }
+
+    func workout(for kind: Kind) -> Workout {
+        guard var copy = settings[kind.rawValue], copy.kind == kind else {
+            return .preset(kind)
+        }
+        // A standard timer is a new workout, not an edit of a saved named item.
+        copy.id = UUID()
+        return copy
+    }
+}
+
 struct Session: Codable, Identifiable {
     let id: UUID
     var workout: Workout
@@ -138,9 +161,12 @@ struct Session: Codable, Identifiable {
     private(set) var offset = 0.0
     private(set) var skipped = 0.0
     var laps = [Double]()
+    // Optional so an existing session can still be decoded after upgrading.
+    var remembersStandardSettings: Bool?
 
-    init(_ w: Workout) {
+    init(_ w: Workout, remembersStandardSettings: Bool = false) {
         id = UUID(); workout = w; phases = w.phases()
+        self.remembersStandardSettings = remembersStandardSettings
     }
     var running: Bool { anchor != nil }
     var stopwatch: Bool { workout.kind == .stopwatch }

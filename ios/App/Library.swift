@@ -18,7 +18,7 @@ struct LibraryView: View {
             }
             Section("Training plans") {
                 ForEach([Kind.tabata, .hiit, .emom, .circuit, .run, .amrap]) { kind in
-                    NavigationLink { Builder(workout: .preset(kind)) } label: { WorkoutRow(workout: .preset(kind)) }
+                    NavigationLink { Builder(workout: store.standardWorkout(kind), standardTimer: true) } label: { WorkoutRow(workout: store.standardWorkout(kind)) }
                 }
             }
         }.navigationTitle("Workouts")
@@ -33,6 +33,7 @@ struct Builder: View {
     @Environment(\.dismiss) private var dismiss
     @State var workout: Workout
     var editingTimer = false
+    var standardTimer = false
     private var valid: Bool { !workout.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var body: some View {
         Form {
@@ -64,17 +65,19 @@ struct Builder: View {
             Section {
                 Action(title: editingTimer ? "Apply changes" : "Start workout", icon: editingTimer ? "checkmark" : "play.fill") {
                     if editingTimer { store.change(workout); dismiss() }
-                    else { store.open(workout, start: true) }
+                    else { store.open(workout, start: true, standard: standardTimer) }
                 }.disabled(!valid)
                 Button("Save to My quick times") {
                     var copy = workout; copy.id = UUID(); copy.favourite = false
                     store.saveQuickTime(copy)
                     if editingTimer { store.change(workout) }
+                    else if standardTimer { store.rememberStandardWorkout(workout) }
                     dismiss()
                 }.disabled(!valid)
                 Button("Save workout") {
                     store.saveWorkout(workout)
                     if editingTimer { store.change(workout) }
+                    else if standardTimer { store.rememberStandardWorkout(workout) }
                     dismiss()
                 }.disabled(!valid)
                 if store.data.library.contains(where: { $0.id == workout.id }) {
@@ -488,6 +491,7 @@ struct SettingsView: View {
                 NavigationLink("What’s new") {
                     List {
                         Section("1.04 · More room for your workout") {
+                            Text("Standard timers remember your last settings, even after closing the app. Named quick times stay independent.")
                             Text("Restore Lifetime Pro from Settings or the upgrade screen with clearer Apple verification and confirmation.")
                             Text("The Basic Timer displays Work rather than Running when started.")
                             Text("Workout timing and sound no longer depend on the timer screen. Enable background alerts to hear interval changes and completion when using another app or locking the device.")

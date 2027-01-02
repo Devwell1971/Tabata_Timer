@@ -252,7 +252,7 @@ struct TimerScreen: View {
         let phase = s.phase(store.now)
         let colour = tint(s)
         if basic {
-            Picker("Timer mode", selection: Binding(get: { s.stopwatch }, set: { value in store.change(.preset(value ? .stopwatch : .basic)) })) {
+            Picker("Timer mode", selection: Binding(get: { s.stopwatch }, set: { value in store.switchBasicMode(to: value ? .stopwatch : .basic) })) {
                 Text("Count down").tag(false)
                 Text("Count up").tag(true)
             }.pickerStyle(.segmented).disabled(!idle || locked)
@@ -360,8 +360,7 @@ struct TimerScreen: View {
 
     private func adjustment(_ delta: Int) -> some View {
         Button(delta > 0 ? "+15s" : "−15s") {
-            store.now = Date()
-            store.data.session?.adjust(delta, at: store.now); store.sync()
+            store.adjustCountdown(by: delta)
         }.font(.headline).frame(maxWidth: .infinity, minHeight: 44)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.brand.opacity(0.35)))
             .buttonStyle(.plain)
