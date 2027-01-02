@@ -101,7 +101,7 @@ On a physical iPhone, check the following in both appearance modes.
 - With no presets, use + Time and Save your first time; with at least three presets, add, edit, load and view all saved times. Check that named quick times still persist, including different timer types.
 - In Apple’s sandbox, verify GoPro and the free balance before purchase, green Pro and Lifetime access purchased after a verified purchase, restore and revocation. Check no changes to the existing purchase product or trial consumption.
 
-- Run a countdown, change its duration and test the stopwatch with two laps. Confirm a paused timer stays paused across relaunch.
+- Run a countdown, change its duration and test the stopwatch with two laps. Confirm a paused timer stays paused across relaunch. Verify the Basic Timer shows WORK when running in portrait and landscape (and Ready/Paused where displayed).
 - Try all three sounds and the voice coach with music playing through the speaker and Bluetooth headphones. Verify mute, incoming calls and audio route changes.
 - Run Tabata and lock the screen. Check music, notification timing and the Live Activity. Test again after revoking notification permissions and under Focus and silent mode.
 - Check automatic screen sleep returns after finishing and no notification fires after a reset. Lock the controls and confirm timer buttons stay unavailable until unlocked.

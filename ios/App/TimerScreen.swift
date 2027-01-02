@@ -89,7 +89,7 @@ struct TimerScreen: View {
         let left = s.stopwatch ? elapsed : max(0, Double(phase?.end ?? 0) - elapsed)
         let basic = s.workout.isBasicMode
         let tint: Color = basic ? .brand : phase?.role == .work ? .coral : .teal
-        let status = !s.running ? (elapsed == 0 ? "Ready" : "Paused") : (basic ? "Running" : (phase?.label ?? "Complete"))
+        let status = !s.running ? (elapsed == 0 ? "Ready" : "Paused") : (basic ? "Work" : (phase?.label ?? "Complete"))
         return GeometryReader { proxy in
             VStack(spacing: 8) {
                 Text(status.uppercased()).font(.system(size: min(42, proxy.size.height * 0.09), weight: .black, design: .rounded))
@@ -203,7 +203,7 @@ struct TimerScreen: View {
         let line = min(24, diameter * 0.052)
         let ring = max(0, diameter - line)
         let editable = idle && !locked && !s.stopwatch
-        let caption = basic ? (s.running ? "Running" : idle ? "Ready" : "Paused") : (phase?.label ?? "Complete")
+        let caption = basic ? (s.running ? "Work" : idle ? "Ready" : "Paused") : (phase?.label ?? "Complete")
         return ZStack {
             Circle().stroke(colour.opacity(0.16), lineWidth: line)
             Circle().trim(from: 0, to: CGFloat(min(1, max(0, progress))))

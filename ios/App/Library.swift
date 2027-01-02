@@ -481,6 +481,7 @@ struct SettingsView: View {
                 NavigationLink("What’s new") {
                     List {
                         Section("1.04 · More room for your workout") {
+                            Text("The Basic Timer displays Work rather than Running when started.")
                             Text("Workout timing and sound no longer depend on the timer screen. Enable background alerts to hear interval changes and completion when using another app or locking the device.")
                             Text("On iPad, use a larger timer alongside your controls. Resize the window to train beside another app.")
                             Text("Open iPhone Duo to see the clock and controls side by side. Partly fold it like a laptop to keep the clock above the controls.")

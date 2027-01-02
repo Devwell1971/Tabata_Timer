@@ -56,6 +56,10 @@ assert 'case .verified(let transaction)' in store and 'transaction.revocationDat
 assert 'let steps = [15, 30, 45, 60]' in timer and timer.index("row(sign: 1)") < timer.index("row(sign: -1)")
 assert 'onAdjust(sign * seconds)' in timer
 assert 'Text("Set time").font(.headline)' in timer
+assert 'basic ? "Work" : (phase?.label ?? "Complete")' in section(timer, "private func landscape(", "private func presentation(")
+assert 'basic ? (s.running ? "Work" : idle ? "Ready" : "Paused")' in section(timer, "private func dial(", "private func setup(")
+assert '"Running"' not in timer
+assert "The Basic Timer displays Work rather than Running when started." in section(settings, 'Section("1.04 ·', 'Section("1.03 ·')
 assert 'Text("Timer name")' in library and 'TextField("Enter a name"' in library
 assert 'Image(systemName: "pencil")' in section(library, "struct QuickTimeEditor: View", "struct Stats: View")
 assert 'SecondsRow(title: "Rest", subtitle: "Between sets"' in library
