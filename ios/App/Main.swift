@@ -360,7 +360,7 @@ struct LifetimeUpgradeView: View {
                     if store.purchaseBusy {
                         ProgressView("Checking with the App Store…").frame(maxWidth: .infinity)
                     }
-                    if let notice = store.purchaseNotice {
+                    if let notice = store.restoreNotice ?? store.purchaseNotice {
                         Text(notice).font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                             .multilineTextAlignment(.center)
                     }

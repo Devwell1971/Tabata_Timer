@@ -423,15 +423,22 @@ struct SettingsView: View {
                         Text("Unlimited workouts · No subscription")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    Button("Manage lifetime access") { store.openUpgrade() }
+                    Button("Manage lifetime access") { store.openUpgrade() }.disabled(store.purchaseBusy)
                 } else {
                     Label("\(store.trialRemaining) of 10 free workouts left", systemImage: "flag.checkered")
                         .foregroundStyle(Color.brand)
                     Text("All features included. Then pay once for lifetime unlimited workouts.")
                         .font(.caption).foregroundStyle(.secondary)
-                    Button("Unlock lifetime access") { store.openUpgrade() }
+                    Button("Unlock lifetime access") { store.openUpgrade() }.disabled(store.purchaseBusy)
                 }
-                Button("Restore purchases") { store.openUpgrade(restore: true) }
+                Button("Restore purchases") { Task { await store.restoreLifetime() } }
+                    .disabled(store.purchaseBusy)
+                if store.restoringPurchases {
+                    ProgressView("Checking purchases with Apple…")
+                }
+                if let notice = store.restoreNotice {
+                    Text(notice).font(.subheadline).foregroundStyle(.secondary)
+                }
             }
             Section("Appearance") {
                 Picker("Theme", selection: option(\.theme)) {
@@ -481,6 +488,7 @@ struct SettingsView: View {
                 NavigationLink("What’s new") {
                     List {
                         Section("1.04 · More room for your workout") {
+                            Text("Restore Lifetime Pro from Settings or the upgrade screen with clearer Apple verification and confirmation.")
                             Text("The Basic Timer displays Work rather than Running when started.")
                             Text("Workout timing and sound no longer depend on the timer screen. Enable background alerts to hear interval changes and completion when using another app or locking the device.")
                             Text("On iPad, use a larger timer alongside your controls. Resize the window to train beside another app.")

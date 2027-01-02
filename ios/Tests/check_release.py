@@ -53,6 +53,32 @@ assert "Restore purchases" in settings
 assert 'Section("1.03 ·' in settings and 'with + Time and All saved times below the cards' in settings
 assert 'net.flyingmile.workouttimerpro.lifetime' in store and 'StoreKit.Transaction.currentEntitlements' in store
 assert 'case .verified(let transaction)' in store and 'transaction.revocationDate == nil' in store
+
+# Restore is an explicit, verified, independent action on both access screens.
+restore = section(store, "func restoreLifetime() async {", "func persist()")
+refresh = section(store, "func refreshEntitlement() async {", "func loadLifetimeProduct()")
+read_entitlement = section(store, "private func readLifetimeEntitlement()", "private func applyLifetimeEntitlement(")
+apply_entitlement = section(store, "private func applyLifetimeEntitlement(", "func refreshEntitlement()")
+assert store.count("AppStore.sync()") == 1
+assert restore.index("restoringPurchases = true") < restore.index("entitlementGeneration += 1") < restore.index("try await AppStore.sync()")
+assert restore.index("try await AppStore.sync()") < restore.index("let restored = await readLifetimeEntitlement()") < restore.index("applyLifetimeEntitlement(restored)")
+assert "guard !restoringPurchases else" in refresh and "entitlementRefreshDeferred = true" in refresh
+assert "guard generation == entitlementGeneration, !restoringPurchases" in refresh
+assert "restoringPurchases = false" in restore and "purchaseBusy = false" in restore and "entitlementRefreshDeferred" in restore
+assert "case .verified(let transaction)" in read_entitlement and "transaction.productType == .nonConsumable" in read_entitlement
+assert "transaction.productID == Self.lifetimeProductID" in read_entitlement and "transaction.revocationDate == nil" in read_entitlement
+assert "case .unverified" in read_entitlement and "isPro = result == .owned" in apply_entitlement
+assert "case .owned:" in restore and "case .notFound:" in restore and "case .unverified:" in restore
+assert "StoreKitError.userCancelled" in restore and "Apple could not synchronize purchases" in restore
+assert "product.purchase()" not in restore and "loadLifetimeProduct()" not in restore and "completeUpgradeIfOwned()" not in restore
+assert "restoreNotice = " in restore and "showingUpgrade = false" not in restore
+assert "!self.restoringPurchases, self.restoreNotice == nil" in store
+assert "store.openUpgrade(restore:" not in settings
+assert 'Button("Restore purchases") { Task { await store.restoreLifetime() } }' in settings
+assert 'ProgressView("Checking purchases with Apple…")' in settings and "if let notice = store.restoreNotice" in settings
+upgrade = section(main, "struct LifetimeUpgradeView: View", "\n// END-OF-FILE")
+assert 'Button("Restore purchases") { Task { await store.restoreLifetime() } }' in upgrade
+assert "store.restoreNotice ?? store.purchaseNotice" in upgrade
 assert 'let steps = [15, 30, 45, 60]' in timer and timer.index("row(sign: 1)") < timer.index("row(sign: -1)")
 assert 'onAdjust(sign * seconds)' in timer
 assert 'Text("Set time").font(.headline)' in timer

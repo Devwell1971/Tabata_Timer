@@ -20,6 +20,13 @@ Use Xcode 27.1 or later for the TestFlight archive. The iOS 27.1 SDK exposes the
 - Reopen after completion; verify exactly one history entry and one trial completion. Stopwatch should not schedule phase notifications. Check long workouts with more than 60 boundaries; the existing limit still applies.
 - No silent audio tricks or background audio entitlement. System notification sounds are not live voice coaching or countdown beeps. Physical iPhone/iPad testing and the signed Xcode archive are required before replacing the App Review build.
 
+## Build 11: restore Lifetime Pro — physical device verification
+
+- In TestFlight, buy the non-consumable Lifetime Pro in Apple's sandbox. Confirm the green Pro badge and unlimited workouts. Restore in Settings and on the upgrade screen using the same account: progress is visible, followed by confirmation; no purchase or charge is initiated by Restore.
+- On another device or after reinstall (back up any local history first), use the same TestFlight sandbox account. Verify launch entitlement, explicit restore, paid badge, Settings lifetime status and the ability to start a workout with the free allowance exhausted.
+- Use a different sandbox account with no purchase: expect a clear no-purchase message, no unlock and no change to the workout allowance. Cancel Apple authentication; retry independently. Try offline/sync error, an unavailable product price, repeated taps and returning from Apple's system authentication prompt. Verify no false success or failure and refund/revocation still removes access.
+- TestFlight transactions are sandbox transactions, not production purchases. Do not clear a tester's purchase history merely to test restoration. Verify the same sandbox account and environment before diagnosing a device failure.
+
 ## TestFlight checks
 
 1. Select Xcode 27.1 or later. From this ios directory run “bash Tests/preflight.sh” on a Mac. This checks the SDK and source, runs engine and layout tests, builds for Simulator and checks both generated property lists. It does not upload anything.

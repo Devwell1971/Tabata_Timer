@@ -58,11 +58,14 @@ final class Store: ObservableObject {
     @Published private(set) var purchaseBusy = false
     @Published private(set) var loadingProduct = false
     @Published private(set) var purchaseNotice: String?
+    @Published private(set) var restoreNotice: String?
+    @Published private(set) var restoringPurchases = false
     @Published private(set) var entitlementChecked = false
 
     static let lifetimeProductID = "net.flyingmile.workouttimerpro.lifetime"
     private var entitlementListener: Task<Void, Never>?
     private var entitlementGeneration = 0
+    private var entitlementRefreshDeferred = false
     var trialRemaining: Int { data.trial.remaining }
     var canStartWorkout: Bool { data.trial.canStart(purchased: isPro) }
     var upgradeTitle: String {
@@ -110,8 +113,11 @@ final class Store: ObservableObject {
                       transaction.productID == Self.lifetimeProductID else { continue }
                 await self?.refreshEntitlement()
                 await transaction.finish()
-                if transaction.revocationDate == nil {
-                    self?.completeUpgradeIfOwned()
+                // An explicit restore has its own visible outcome. Do not dismiss
+                // that screen when StoreKit also delivers its transaction update.
+                if transaction.revocationDate == nil,
+                   let self, !self.restoringPurchases, self.restoreNotice == nil {
+                    self.completeUpgradeIfOwned()
                 }
             }
         }
@@ -129,20 +135,44 @@ final class Store: ObservableObject {
         alertPermissionTask?.cancel()
     }
 
-    func refreshEntitlement() async {
-        entitlementGeneration += 1
-        let generation = entitlementGeneration
-        var owned = false
-        for await result in StoreKit.Transaction.currentEntitlements {
-            if case .verified(let transaction) = result,
-               transaction.productID == Self.lifetimeProductID,
-               transaction.revocationDate == nil {
-                owned = true
+    private enum LifetimeEntitlement: Equatable { case owned, notFound, unverified }
+
+    private func readLifetimeEntitlement() async -> LifetimeEntitlement {
+        var result: LifetimeEntitlement = .notFound
+        for await verification in StoreKit.Transaction.currentEntitlements {
+            switch verification {
+            case .verified(let transaction):
+                if transaction.productID == Self.lifetimeProductID,
+                   transaction.productType == .nonConsumable,
+                   transaction.revocationDate == nil {
+                    return .owned
+                }
+            case .unverified(let transaction, _):
+                if transaction.productID == Self.lifetimeProductID {
+                    result = .unverified
+                }
             }
         }
-        guard generation == entitlementGeneration else { return }
-        isPro = owned
+        return result
+    }
+
+    private func applyLifetimeEntitlement(_ result: LifetimeEntitlement) {
+        isPro = result == .owned
         entitlementChecked = true
+    }
+
+    func refreshEntitlement() async {
+        // Apple's authentication sheet can make the scene inactive and then active.
+        // A foreground refresh must not supersede the explicit restore's check.
+        guard !restoringPurchases else {
+            entitlementRefreshDeferred = true
+            return
+        }
+        entitlementGeneration += 1
+        let generation = entitlementGeneration
+        let result = await readLifetimeEntitlement()
+        guard generation == entitlementGeneration, !restoringPurchases else { return }
+        applyLifetimeEntitlement(result)
     }
 
     func loadLifetimeProduct() async {
@@ -157,12 +187,13 @@ final class Store: ObservableObject {
         }
     }
 
-    func openUpgrade(restore: Bool = false) {
+    func openUpgrade() {
+        guard !purchaseBusy else { return }
         purchaseNotice = nil
+        restoreNotice = nil
         showingUpgrade = true
         Task { [weak self] in
-            if restore { await self?.restoreLifetime() }
-            else { await self?.refreshEntitlement() }
+            await self?.refreshEntitlement()
             await self?.loadLifetimeProduct()
         }
     }
@@ -177,6 +208,7 @@ final class Store: ObservableObject {
         guard !purchaseBusy else { return }
         purchaseBusy = true
         purchaseNotice = nil
+        restoreNotice = nil
         defer { purchaseBusy = false }
         await refreshEntitlement()
         if isPro { completeUpgradeIfOwned(); return }
@@ -214,15 +246,38 @@ final class Store: ObservableObject {
     func restoreLifetime() async {
         guard !purchaseBusy else { return }
         purchaseBusy = true
+        restoringPurchases = true
         purchaseNotice = nil
-        defer { purchaseBusy = false }
+        restoreNotice = nil
+        // Invalidate a launch/foreground lookup that was already running.
+        entitlementGeneration += 1
+        defer {
+            restoringPurchases = false
+            purchaseBusy = false
+            if entitlementRefreshDeferred || !entitlementChecked {
+                entitlementRefreshDeferred = false
+                Task { [weak self] in await self?.refreshEntitlement() }
+            }
+        }
         do {
+            // No product-price lookup is needed: restoring does not purchase again.
             try await AppStore.sync()
-            await refreshEntitlement()
-            if isPro { completeUpgradeIfOwned() }
-            else { purchaseNotice = "No lifetime purchase was found for this Apple Account." }
+            // The synchronized scan covers refreshes requested before this point.
+            entitlementRefreshDeferred = false
+            let restored = await readLifetimeEntitlement()
+            applyLifetimeEntitlement(restored)
+            switch restored {
+            case .owned:
+                restoreNotice = "Lifetime access restored. Enjoy unlimited workouts!"
+            case .notFound:
+                restoreNotice = "No lifetime purchase was found. Use the same Apple Account used to purchase Lifetime Pro."
+            case .unverified:
+                restoreNotice = "Apple returned a purchase that could not be verified. Try restoring again."
+            }
+        } catch StoreKitError.userCancelled {
+            restoreNotice = "Restore cancelled. You can try again at any time."
         } catch {
-            purchaseNotice = "We could not restore purchases. Check your App Store connection and try again."
+            restoreNotice = "Apple could not synchronize purchases. Check your connection and Apple Account, then try again."
         }
     }
 
