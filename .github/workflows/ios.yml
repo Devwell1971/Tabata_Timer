@@ -19,7 +19,10 @@ jobs:
         working-directory: ios
         run: |
           swiftc Shared/Engine.swift Tests/main.swift -o /tmp/check && /tmp/check
-          if [[ -d Watch ]]; then swiftc Shared/Engine.swift Watch/WatchState.swift Tests/WatchChecks.swift -o /tmp/watch-check && /tmp/watch-check; fi
+          if [ -d Watch ]; then
+            swiftc Shared/Engine.swift Watch/WatchState.swift Tests/WatchChecks.swift -o /tmp/watch-check
+            /tmp/watch-check
+          fi
   simulator:
     runs-on: xcode-27
     timeout-minutes: 15
