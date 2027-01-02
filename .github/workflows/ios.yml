@@ -1,7 +1,7 @@
-name: Native iPhone and iPad checks
+name: Native iPhone, iPad and Watch checks
 on:
   push:
-    branches: [feature/workout-timer-pro-ios, main]
+    branches: [feature/workout-timer-pro-ios, feature/workout-timer-pro-watch, main]
     paths: ['ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 permissions:
@@ -17,7 +17,9 @@ jobs:
           persist-credentials: false
       - name: Exercise timeline and recovery
         working-directory: ios
-        run: swiftc Shared/Engine.swift Tests/main.swift -o /tmp/check && /tmp/check
+        run: |
+          swiftc Shared/Engine.swift Tests/main.swift -o /tmp/check && /tmp/check
+          if [[ -d Watch ]]; then swiftc Shared/Engine.swift Watch/WatchState.swift Tests/WatchChecks.swift -o /tmp/watch-check && /tmp/watch-check; fi
   simulator:
     runs-on: xcode-27
     timeout-minutes: 15
@@ -53,6 +55,42 @@ jobs:
           python3 -c 'import sys; assert tuple(map(int, sys.argv[1].split(".")[:2])) >= (27,1), "iOS 27.1+ SDK required"' "$(xcrun --sdk iphonesimulator --show-sdk-version)"
           python3 Tests/check_release.py
           xcodebuild -project WorkoutTimerPro.xcodeproj -scheme WorkoutTimerPro -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO build
+      - name: Build standalone Watch app
+        if: ${{ hashFiles('ios/Watch/WatchMain.swift') != '' }}
+        run: |
+          set -euo pipefail
+          xcrun --sdk watchsimulator --show-sdk-version
+          xcodebuild -project WorkoutTimerPro.xcodeproj -scheme WorkoutTimerWatch -configuration Debug -destination 'generic/platform=watchOS Simulator' -derivedDataPath "$RUNNER_TEMP/watch-build" CODE_SIGNING_ALLOWED=NO build
+          python3 - <<'PY'
+          import os, plistlib
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          standalone = root / "watch-build/Build/Products/Debug-watchsimulator/WorkoutTimerWatch.app"
+          phone = root / "build/Build/Products/Debug-iphonesimulator/WorkoutTimerPro.app"
+          embedded = phone / "Watch/WorkoutTimerWatch.app"
+          for watch in [standalone, embedded]:
+              info = plistlib.loads((watch / "Info.plist").read_bytes())
+              assert info["WKApplication"] is True
+              assert info["WKRunsIndependentlyOfCompanionApp"] is True
+              assert info["WKCompanionAppBundleIdentifier"] == "net.flyingmile.workouttimerpro"
+              assert info["CFBundleIdentifier"] == "net.flyingmile.workouttimerpro.watchkitapp"
+              assert info["CFBundleVersion"] == "12"
+          PY
+      - name: Launch on Watch simulator
+        if: ${{ hashFiles('ios/Watch/WatchMain.swift') != '' }}
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for ds in reversed(list(json.load(sys.stdin)["devices"].values())) for d in ds if d["name"].startswith("Apple Watch") and d["state"]=="Shutdown"))')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$RUNNER_TEMP/watch-build/Build/Products/Debug-watchsimulator/WorkoutTimerWatch.app"
+          bundle=net.flyingmile.workouttimerpro.watchkitapp
+          initial=$(xcrun simctl launch "$device" "$bundle")
+          sleep 3
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/Home-Watch.png"
+          test "$initial" = "$(xcrun simctl launch "$device" "$bundle")"
+          xcrun simctl terminate "$device" "$bundle"
+          xcrun simctl shutdown "$device"
       - name: Launch on iPhone and iPad
         run: |
           set -euo pipefail

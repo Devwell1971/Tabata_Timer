@@ -1,6 +1,6 @@
 # Workout Timer Pro by Flexibeast
 
-Version 1.04 (build 11) for TestFlight preparation. Universal SwiftUI app for iPhone and iPad running iOS or iPadOS 17 and later. The app and its Live Activity use Apple frameworks. There are no package downloads, API keys, logins or server services. The native app and website are separate releases.
+Version 1.04 (candidate build 12) for TestFlight preparation after build 11 is physically tested. Universal SwiftUI app for iPhone and iPad running iOS or iPadOS 17 and later. The app and its Live Activity use Apple frameworks. There are no package downloads, API keys, logins or server services. The native app and website are separate releases.
 
 ## Version 1.04 device support
 
@@ -9,7 +9,17 @@ Use Xcode 27.1 or later for the TestFlight archive. The iOS 27.1 SDK exposes the
 - On a phone, rotate sideways for the large clock and upright for the controls. Home, saved times and timer controls adjust to available space.
 - On an open Duo, the dial sits beside the controls in a wide enough window. The system arranges the dial above the controls when the fold is horizontal, or beside them for a vertical fold. A narrow split uses the single scrolling column.
 - On iPad, enlarge the window for a larger dial and control panel. A narrow window stacks the timer and controls. One workout remains active as the window resizes. Multiple simultaneous workouts and cross-device sync are outside this update.
-- The Live Activity and app share version 1.04, build 11 and both device families. Settings includes the current release notes. The same StoreKit product, app IDs, local storage, ten-workout allowance and review milestones are retained.
+- The Live Activity, iOS and Watch app share version 1.04, build 12 and both device families. Settings includes the current release notes. The same StoreKit product, app IDs, local storage, ten-workout allowance and review milestones are retained.
+
+## Candidate build 12: independent Apple Watch companion
+
+**Release gate:** Do not merge or distribute this candidate until Welly has tested and signed off build 11. Build 12 is reserved provisionally; use the next unused build number across the iOS, Live Activity and Watch targets if App Store Connect already has build 12. Keep the marketing version 1.04 unless a later store version is needed.
+
+- The native SwiftUI Watch target (watchOS 10 or later) is embedded in the existing iOS app and runs independently. It shares the same verified StoreKit Lifetime Pro non-consumable, not a separate purchase. The existing per-device ten-workout allowance and local Watch history/defaults remain independent of iPhone; no account, server, HealthKit, WatchConnectivity or analytics.
+- Test the ring on the smallest and largest supported watches, including larger text and VoiceOver. Check all nine timer modes, exact Digital Crown / +/- input, final rest, sets and local settings on relaunch; test Tabata work/rest at six seconds and final long rest, stopwatch laps and early completion, skip/reset, background return and force quit.
+- WatchOS may suspend the app on wrist-down. The same absolute elapsed-time engine maintains accurate state on reopening. Permit local notifications to receive wrist-down phase, readiness and completion alerts; delivery/sound/haptics are governed by OS settings, Focus and routing. At most 59 upcoming boundaries plus completion are queued; reopen to refresh. The app uses real foreground haptics and audio/voice; no silent audio, fitness-session or other background keep-alive. Check speaker/headphones and with phone switched off or out of range. Verify denied notification permission leaves the timer usable, and pause/reset removes stale alerts.
+- Check a fresh Watch install with no companion on the paired phone, airplane mode/offline timing, device relaunch, independent App Store download where supported, StoreKit sandbox restore of the original Lifetime Pro, Pro unlock on both devices, cancel, pending, refund and no duplicate charge. Watch-only free trial use does not decrement the phone allowance.
+- In Xcode select WorkoutTimerWatch and a watchOS simulator; run the Watch app directly, and then use the iOS scheme to build the embedded product. Run Tests/preflight.sh (requires Xcode with watchOS SDK installed) and verify both the iOS simulator app and Watch simulator app. Physical Watch QA is still required. Sign the iOS and Watch targets with the same Apple Developer Team; automatic signing may need to register the companion bundle ID. Archive the iOS scheme using Any iOS Device, verify the archive includes Watch/WorkoutTimerWatch.app and matching bundle versions, and select App Store Connect distribution (not TestFlight Internal Only if eventual review is intended). Upload only after build 11 sign-off; assign the existing TestFlight group once processed. Do not submit for App Review until the new build passes physical QA.
 
 ## Build 11: background workout alerts — physical device verification
 
@@ -39,7 +49,7 @@ Use Xcode 27.1 or later for the TestFlight archive. The iOS 27.1 SDK exposes the
 2. In Device Hub, use a small iPhone and a Max. Start a Tabata session, rotate, then return. Check the same phase and elapsed time. Verify the controls lock, stopwatch laps, voice and one Stats entry per finished workout. Try larger text, light and dark appearance.
 3. On iPhone Duo, start on the closed display, open fully, fold horizontally, rotate the fold vertically, close and reopen. Repeat while paused and editing a quick time. Check the dial, controls, edit state and lock. Check for missed or duplicate alerts at a transition.
 4. On iPad mini and a large iPad, test all orientations and resize alongside another app during work and rest. Verify no actions disappear in a short window. Check behaviour in the background and on return. Use a physical device to verify the Live Activity, audio and purchase restoration.
-5. To upload internally, select the same development team for both targets. Select WorkoutTimerPro, Any iOS Device (arm64), then Product → Archive. Verify 1.04 (11) in Organizer. Choose Distribute App → App Store Connect and upload, without submitting for App Review. After Apple processing, assign the build to the intended TestFlight group and check any compliance prompts. Do not select TestFlight Internal Only, because this same tested binary may later be submitted for App Review.
+5. To upload internally, select the same development team for both targets. Select WorkoutTimerPro, Any iOS Device (arm64), then Product → Archive. Verify 1.04 (12) in Organizer. Choose Distribute App → App Store Connect and upload, without submitting for App Review. After Apple processing, assign the build to the intended TestFlight group and check any compliance prompts. Do not select TestFlight Internal Only, because this same tested binary may later be submitted for App Review.
 
 ## Open on a Mac
 

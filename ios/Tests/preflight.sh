@@ -29,8 +29,11 @@ for path, suffix in [(app, ''), (app / 'PlugIns/WorkoutLive.appex', '.live')]:
     info = plistlib.loads((path / 'Info.plist').read_bytes())
     assert info["CFBundleIdentifier"] == 'net.flyingmile.workouttimerpro' + suffix
     assert info["CFBundleShortVersionString"] == '1.04'
-    assert info["CFBundleVersion"] == '11'
+    assert info["CFBundleVersion"] == '12'
     assert sorted(info["UIDeviceFamily"]) == [1, 2]
-    print(path.name, '1.04 (11) iPhone + iPad')
+    print(path.name, '1.04 (12) iPhone + iPad')
 PY
+xcrun swiftc Shared/Engine.swift Watch/WatchState.swift Tests/WatchChecks.swift -o "$work/watch-check"
+"$work/watch-check"
+xcodebuild -project WorkoutTimerPro.xcodeproj -scheme WorkoutTimerWatch -configuration Release -destination 'generic/platform=watchOS Simulator' -derivedDataPath "$work/watch" CODE_SIGNING_ALLOWED=NO build
 echo 'Unsigned checks complete. Verify the device layouts before archiving.'

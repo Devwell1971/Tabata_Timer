@@ -122,9 +122,9 @@ assert info["CFBundleSpokenName"] == "Workout Timer Pro"
 assert info["CFBundleShortVersionString"] == "$(MARKETING_VERSION)"
 assert info["CFBundleVersion"] == "$(CURRENT_PROJECT_VERSION)"
 assert '"Workout timer", "Timer", "WT"' in main and "CSSearchableIndex.default().indexSearchableItems" in main
-assert re.findall(r"MARKETING_VERSION\s*=\s*([^;]+);", project) == ["1.04"] * 4
-assert re.findall(r"CURRENT_PROJECT_VERSION\s*=\s*([^;]+);", project) == ["11"] * 4
-assert sorted(re.findall(r"PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^;]+);", project)) == sorted(["net.flyingmile.workouttimerpro"] * 2 + ["net.flyingmile.workouttimerpro.live"] * 2)
+assert re.findall(r"MARKETING_VERSION\s*=\s*([^;]+);", project) == ["1.04"] * 6
+assert re.findall(r"CURRENT_PROJECT_VERSION\s*=\s*([^;]+);", project) == ["12"] * 6
+assert sorted(re.findall(r"PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^;]+);", project)) == sorted(["net.flyingmile.workouttimerpro"] * 2 + ["net.flyingmile.workouttimerpro.live"] * 2 + ["net.flyingmile.workouttimerpro.watchkitapp"] * 2)
 
 assert "id6854870540?action=write-review" in settings and "Rate This App" in settings
 assert 'store.reviewPending && scenePhase == .active && store.message == nil' in main
@@ -134,8 +134,8 @@ assert 'reviewProgress = try c.decodeIfPresent' in store
 assert 'reviewProgress?.record(session, at: now)' in section(store, "func finish(", "func tick(")
 assert 'count == 5 || count == 25' in engine
 assert settings.index('Section("1.04 ·') < settings.index('Section("1.03 ·')
-assert '?? "1.04"' in settings and '?? "11"' in settings
-assert re.findall(r'TARGETED_DEVICE_FAMILY\s*=\s*([^;]+);', project) == ['"1,2"'] * 4
+assert '?? "1.04"' in settings and '?? "12"' in settings
+assert re.findall(r'TARGETED_DEVICE_FAMILY\s*=\s*([^;]+);', project) == ['"1,2"'] * 4 + ['4'] * 2
 assert re.findall(r'IPHONEOS_DEPLOYMENT_TARGET\s*=\s*([^;]+);', project) == ['17.0'] * 2
 assert not info.get("UIRequiresFullScreen", False)
 orientations = {"UIInterfaceOrientation" + x for x in ("Portrait","LandscapeLeft","LandscapeRight")}
@@ -174,5 +174,21 @@ for file in ios.rglob("*"):
             for asset in metadata.get("images", []):
                 if "filename" in asset:
                     assert (file.parent / asset["filename"]).is_file(), asset["filename"]
-print("PASS: 1.04 build 11 universal source layout, actions, entitlement wiring, timer controls, native search metadata and project/asset configuration.")
+watch = (ios / "Watch/WatchMain.swift").read_text()
+watch_store = (ios / "Watch/WatchStore.swift").read_text()
+watch_info = plistlib.loads((ios / "Watch/Info.plist").read_bytes())
+assert watch_info["WKRunsIndependentlyOfCompanionApp"] is True
+assert watch_info["WKApplication"] is True
+assert watch_info["WKCompanionAppBundleIdentifier"] == "net.flyingmile.workouttimerpro"
+assert "WorkoutTimerWatch" in project and "Embed Watch Content" in project
+assert "$(CONTENTS_FOLDER_PATH)/Watch" in project
+assert "WATCHOS_DEPLOYMENT_TARGET = 10.0;" in project
+assert "Circle().trim(from: 0, to: progress)" in watch
+assert "digitalCrownRotation" in watch and "Kind.allCases" in watch
+assert "StoreKit.Transaction.currentEntitlements" in watch_store and "AppStore.sync()" in watch_store
+assert "net.flyingmile.workouttimerpro.lifetime" in watch_store
+assert "WatchConnectivity" not in watch_store and "HealthKit" not in watch_store
+assert "watchAlerts(at: Date()" in watch_store
+assert "Train with the independent Apple Watch app" in settings
+print("PASS: 1.04 build 12 universal source layout, actions, entitlement wiring, timer controls, native search metadata and project/asset configuration.")
 print("Not a compiled iOS build or device test.")
