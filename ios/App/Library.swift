@@ -491,6 +491,7 @@ struct SettingsView: View {
                 NavigationLink("What’s new") {
                     List {
                         Section("1.04 · More room for your workout") {
+                            Text("Voice coach says Get ready to work six seconds before work after a qualifying rest, and celebrates the final long rest.")
                             Text("Standard timers remember your last settings, even after closing the app. Named quick times stay independent.")
                             Text("Restore Lifetime Pro from Settings or the upgrade screen with clearer Apple verification and confirmation.")
                             Text("The Basic Timer displays Work rather than Running when started.")

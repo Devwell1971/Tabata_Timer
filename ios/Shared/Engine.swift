@@ -190,6 +190,27 @@ struct Session: Codable, Identifiable {
         let i = index(now)
         return i < phases.count ? phases[i] : nil
     }
+    // A long rest directly preceding work gets a single six-second spoken warning.
+    // Never replay a stale warning when returning from suspension or after a skip.
+    func readyToWorkDue(from previous: Date, to now: Date) -> Bool {
+        guard running, !stopwatch else { return false }
+        let i = index(now)
+        guard i < phases.count - 1, index(previous) == i else { return false }
+        let rest = phases[i]
+        guard (rest.role == .rest || rest.role == .recovery),
+              rest.duration >= 10, phases[i + 1].role == .work else { return false }
+        let threshold = Double(rest.end - 6)
+        let current = elapsed(now)
+        return elapsed(previous) < threshold && current >= threshold && current < threshold + 1
+    }
+
+    // Only a rest after the very last work interval can receive the final-rest cue.
+    func isFinalCelebrationRest(at now: Date) -> Bool {
+        let i = index(now)
+        guard i > 0, i < phases.count, phases[i].role == .rest,
+              phases[i].duration >= 20, phases[i - 1].role == .work else { return false }
+        return !phases[(i + 1)...].contains(where: { $0.role == .work })
+    }
     func boundary(_ seconds: Int) -> Date? {
         anchor?.addingTimeInterval(Double(seconds) - offset)
     }

@@ -80,6 +80,7 @@ final class Store: ObservableObject {
     private var tickerTask: Task<Void, Never>?
     private var alertPermissionTask: Task<Void, Never>?
     private var previousSecond = -1
+    private var finalRestAnnouncement: UUID?
     var options: Options { data.options }
 
     init() {
@@ -439,6 +440,15 @@ final class Store: ObservableObject {
         sync()
     }
 
+    private func announcePhase(_ session: Session, fallback: String) {
+        if session.isFinalCelebrationRest(at: now), options.voice, options.speechLevel > 0 {
+            finalRestAnnouncement = session.id
+            cues.cue("Workout Complete, Great Work", options: options)
+        } else {
+            cues.cue(session.phase(now)?.label ?? fallback, options: options)
+        }
+    }
+
     func toggle() {
         now = Date()
         guard var s = data.session else { return }
@@ -451,7 +461,7 @@ final class Store: ObservableObject {
             s.resume(now)
             if options.sound || options.voice { cues.activate() }
             if starting {
-                cues.cue(s.phase(now)?.label ?? "Start", options: options)
+                announcePhase(s, fallback: "Start")
             }
         }
         previousSecond = -1
@@ -466,11 +476,13 @@ final class Store: ObservableObject {
         s.skip(now)
         if s.complete(now) { finish(s); return }
         data.session = s
-        if s.running { cues.cue(s.phase(now)?.label ?? "Work", options: options) }
+        if s.running { announcePhase(s, fallback: "Work") }
+        previousSecond = -1
         sync()
     }
     func reset(close: Bool = false) {
         cues.stop()
+        finalRestAnnouncement = nil
         if let s = data.session {
             data.session = close ? nil : Session(s.workout, remembersStandardSettings: s.remembersStandardSettings == true)
         }
@@ -492,10 +504,13 @@ final class Store: ObservableObject {
             reviewPending = data.reviewProgress?.record(session, at: now) == true
             data.history.insert(ResultEntry(id: session.id, date: end, workout: session.workout, duration: duration, laps: session.laps), at: 0)
         }
+        let alreadyAnnounced = finalRestAnnouncement == session.id
         reset(close: true)
         if !silent {
             if options.sound || options.voice { cues.activate() }
-            cues.cue("Workout complete. Great job!", options: options)
+            var completionOptions = options
+            if alreadyAnnounced { completionOptions.voice = false }
+            cues.cue("Workout complete. Great job!", options: completionOptions)
         }
         let status = session.stopwatch || session.complete(now) ? "complete" : "saved early"
         let result = duration > 0 ? "\(session.workout.name) \(status) · \(clockText(duration)) saved in Stats." : "No training time to save."
@@ -511,7 +526,12 @@ final class Store: ObservableObject {
         guard !silent, let p = s.phase(now) else { return }
         let left = Int(ceil(Double(p.end) - s.elapsed(now)))
         if s.index(last) != s.index(now) {
-            cues.cue(p.label, options: options)
+            announcePhase(s, fallback: p.label)
+        } else if s.readyToWorkDue(from: last, to: now), options.voice, options.speechLevel > 0 {
+            var voiceOnly = options
+            voiceOnly.sound = false
+            voiceOnly.haptics = false
+            cues.cue("Get ready to work", options: voiceOnly)
         } else if left <= 3 && left != previousSecond && options.sound && options.countdown && p.duration > 3 {
             cues.tick(options: options)
         }

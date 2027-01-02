@@ -44,6 +44,44 @@ for kind in Kind.allCases where kind != .stopwatch {
         precondition(s.index(at(Double(phase.end))) == i + 1)
     }
 }
+// v1.04 voice coach: qualifying work/rest boundaries, not view or wall-clock ticks.
+for rest in [9, 10, 19, 20, 60] {
+    var plan = Workout.preset(.tabata)
+    plan.work = 10; plan.rounds = 2; plan.rest = rest
+    var run = Session(plan); run.resume(start)
+    let threshold = Double(10 + rest - 6)
+    precondition(run.readyToWorkDue(from: at(threshold - 0.1), to: at(threshold)) == (rest >= 10))
+    precondition(!run.readyToWorkDue(from: at(threshold), to: at(threshold + 0.2)))
+    precondition(!run.readyToWorkDue(from: at(threshold - 0.1), to: at(threshold + 1.2)))
+    let finalStart = Double(20 + rest)
+    precondition(!run.isFinalCelebrationRest(at: at(10)))
+    precondition(run.isFinalCelebrationRest(at: at(finalStart)) == (rest >= 20))
+    precondition(!run.readyToWorkDue(from: at(finalStart + Double(rest) - 6.1),
+                                    to: at(finalStart + Double(rest) - 6)))
+    precondition(!run.isFinalCelebrationRest(at: at(Double(plan.total))))
+}
+var coachSets = Workout.preset(.tabata)
+coachSets.work = 10; coachSets.rest = 0; coachSets.rounds = 1
+coachSets.sets = 2; coachSets.recovery = 20; coachSets.cooldown = 20
+var between = Session(coachSets); between.resume(start)
+precondition(between.readyToWorkDue(from: at(23.9), to: at(24)))
+precondition(!between.isFinalCelebrationRest(at: at(10)))
+precondition(!between.isFinalCelebrationRest(at: at(40))) // Cooldown is not rest.
+between.pause(at(23))
+precondition(!between.readyToWorkDue(from: at(23), to: at(50)))
+between.resume(at(60))
+precondition(between.readyToWorkDue(from: at(60.9), to: at(61)))
+between.skip(at(62))
+precondition(!between.readyToWorkDue(from: at(61), to: at(62)))
+var finalCool = Workout.preset(.tabata)
+finalCool.work = 10; finalCool.rounds = 1; finalCool.rest = 20; finalCool.cooldown = 5
+var cooling = Session(finalCool); cooling.resume(start)
+precondition(cooling.isFinalCelebrationRest(at: at(10)))
+precondition(!cooling.isFinalCelebrationRest(at: at(30)))
+finalCool.finalRest = false
+var noRest = Session(finalCool); noRest.resume(start)
+precondition(!noRest.isFinalCelebrationRest(at: at(10)))
+
 // v1.04: each standard timer retains a full independent configuration.
 var remembered = TimerDefaults()
 for kind in Kind.allCases {

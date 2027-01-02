@@ -101,6 +101,16 @@ assert "if idle && session.remembersStandardSettings == true" in section(store, 
 assert "Session(s.workout, remembersStandardSettings: s.remembersStandardSettings == true)" in section(store, "func reset(", "func finish(")
 assert "var remembersStandardSettings: Bool?" in engine
 assert "Standard timers remember your last settings" in settings
+# Foreground voice prompts follow the actual timer timeline.
+assert 'rest.duration >= 10' in engine and 'Double(rest.end - 6)' in engine
+assert 'phases[i].duration >= 20' in engine and 'phases[i - 1].role == .work' in engine
+assert 's.readyToWorkDue(from: last, to: now)' in store
+assert 'cues.cue("Get ready to work", options: voiceOnly)' in store
+assert 'voiceOnly.sound = false' in store and 'voiceOnly.haptics = false' in store
+assert 'cues.cue("Workout Complete, Great Work", options: options)' in store
+assert 'if alreadyAnnounced { completionOptions.voice = false }' in store
+assert 'Voice coach says Get ready to work six seconds before work' in settings
+
 assert 'Text("Timer name")' in library and 'TextField("Enter a name"' in library
 assert 'Image(systemName: "pencil")' in section(library, "struct QuickTimeEditor: View", "struct Stats: View")
 assert 'SecondsRow(title: "Rest", subtitle: "Between sets"' in library

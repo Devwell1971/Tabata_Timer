@@ -20,6 +20,12 @@ Use Xcode 27.1 or later for the TestFlight archive. The iOS 27.1 SDK exposes the
 - Reopen after completion; verify exactly one history entry and one trial completion. Stopwatch should not schedule phase notifications. Check long workouts with more than 60 boundaries; the existing limit still applies.
 - No silent audio tricks or background audio entitlement. System notification sounds are not live voice coaching or countdown beeps. Physical iPhone/iPad testing and the signed Xcode archive are required before replacing the App Review build.
 
+## Build 11: advance and final-rest voice prompts
+
+- With Voice coach on, test 9- and 10-second rests before work: only the 10-second rest announces “Get ready to work” at six seconds remaining, without another horn or vibration. Repeat for a longer rest and between sets. No readiness cue in the final rest.
+- Test 19- and 20-second final rests: only the 20-second rest announces “Workout Complete, Great Work” after the selected transition horn (or immediately with Sound off). The timer continues through the rest/cool-down, and completion still uses the normal horn and records the session once; the foreground voice does not congratulate twice.
+- Check pause/resume before and after the six-second threshold, skip, reset, Voice off, zero volume, music mixing and no duplicate prompts. Voice prompts require the app to be active; system background notifications retain their existing behavior.
+
 ## Build 11: restore Lifetime Pro — physical device verification
 
 - In TestFlight, buy the non-consumable Lifetime Pro in Apple's sandbox. Confirm the green Pro badge and unlimited workouts. Restore in Settings and on the upgrade screen using the same account: progress is visible, followed by confirmation; no purchase or charge is initiated by Restore.
@@ -33,7 +39,7 @@ Use Xcode 27.1 or later for the TestFlight archive. The iOS 27.1 SDK exposes the
 2. In Device Hub, use a small iPhone and a Max. Start a Tabata session, rotate, then return. Check the same phase and elapsed time. Verify the controls lock, stopwatch laps, voice and one Stats entry per finished workout. Try larger text, light and dark appearance.
 3. On iPhone Duo, start on the closed display, open fully, fold horizontally, rotate the fold vertically, close and reopen. Repeat while paused and editing a quick time. Check the dial, controls, edit state and lock. Check for missed or duplicate alerts at a transition.
 4. On iPad mini and a large iPad, test all orientations and resize alongside another app during work and rest. Verify no actions disappear in a short window. Check behaviour in the background and on return. Use a physical device to verify the Live Activity, audio and purchase restoration.
-5. To upload internally, select the same development team for both targets. Select WorkoutTimerPro, Any iOS Device (arm64), then Product → Archive. Verify 1.04 (11) in Organizer. Choose Distribute App → TestFlight Internal Only and upload. After Apple processing, check the internal group and any compliance prompts. This upload option is for internal testing only. Use App Store Connect distribution instead if this particular binary also needs external testing or eventual App Store review.
+5. To upload internally, select the same development team for both targets. Select WorkoutTimerPro, Any iOS Device (arm64), then Product → Archive. Verify 1.04 (11) in Organizer. Choose Distribute App → App Store Connect and upload, without submitting for App Review. After Apple processing, assign the build to the intended TestFlight group and check any compliance prompts. Do not select TestFlight Internal Only, because this same tested binary may later be submitted for App Review.
 
 ## Open on a Mac
 
